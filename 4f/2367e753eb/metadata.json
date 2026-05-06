@@ -1,0 +1,18 @@
+{
+  "cli_version": "0.6.0",
+  "checkpoint_id": "4f2367e753eb",
+  "strategy": "manual-commit",
+  "branch": "master",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "README.md"
+  ],
+  "sessions": [
+    {
+      "metadata": "/4f/2367e753eb/0/metadata.json",
+      "transcript": "/4f/2367e753eb/0/full.jsonl",
+      "content_hash": "/4f/2367e753eb/0/content_hash.txt",
+      "prompt": "/4f/2367e753eb/0/prompt.txt"
+    }
+  ]
+}
