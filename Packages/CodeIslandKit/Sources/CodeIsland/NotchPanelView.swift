@@ -227,6 +227,14 @@ struct NotchPanelView: View {
     /// The panel window's width (PanelWindowController.panelSize).
     private var maxPanelWidth: CGFloat { min(620, screenWidth - 40) }
 
+    /// island: the expanded panel's width, constant while the panel's width
+    /// animates. The session list is laid out at this width once and the
+    /// animating frame only clips it, instead of every card's text being laid
+    /// out again on each frame of the open / close spring.
+    private var expandedContentWidth: CGFloat {
+        min(max(effectiveNotchW + 200, 580), maxPanelWidth)
+    }
+
     /// The collapsed active bar, before any room for the plan-limit chip.
     private var collapsedBarWidth: CGFloat {
         // Immediate hover acknowledgement: a slight widen while the expand delay runs
@@ -405,6 +413,7 @@ struct NotchPanelView: View {
                         }
                     case .completionCard:
                         SessionListView(appState: appState, onlySessionId: appState.justCompletedSessionId)
+                            .frame(width: expandedContentWidth) // island: see expandedContentWidth
                             .transition(.blurFade.combined(with: .move(edge: .top)))
                     case .sessionList where hostState.hasHostTabs && hostState.selectedHostTab != nil:
                         // island: a host tab (music, todo, …) instead of the agents.
@@ -441,6 +450,7 @@ struct NotchPanelView: View {
                             )
                         }
                         .animation(reduceMotion ? nil : NotchAnimation.micro, value: appState.pendingIdleSessionRemoval != nil)
+                        .frame(width: expandedContentWidth) // island: see expandedContentWidth
                         .transition(.blurFade.combined(with: .move(edge: .top)))
                     case .collapsed:
                         EmptyView()
@@ -595,7 +605,11 @@ struct NotchPanelView: View {
                     }
                 }
             }
-            .onChange(of: appState.surface) { _, newSurface in
+            .onChange(of: appState.surface) { oldSurface, newSurface in
+                // island: hold the mascots still while the panel opens or closes.
+                if oldSurface.isExpanded != newSurface.isExpanded {
+                    FrameTicker.shared.hold(for: max(NotchAnimationMetrics.openResponse, NotchAnimationMetrics.closeResponse) + 0.1)
+                }
                 // The surface can change from outside the hover flow (auto-expand
                 // cards, click-to-close, …) — keep the phase from going stale.
                 if newSurface == .collapsed && !isHovered {
@@ -3069,6 +3083,7 @@ private struct SessionListView: View {
     }
 
     var body: some View {
+        let _ = IslandPerfCounters.listBodies += 1 // island: perf counter
         // Compute once per render — groupedSessions, totalCount, needsScroll
         let groups = groupedSessions
         let totalSessionCount = groups.reduce(0) { $0 + $1.ids.count }
@@ -3098,7 +3113,14 @@ private struct SessionListView: View {
         let markedForRemoval = onlySessionId == nil
             ? appState.pendingIdleSessionRemoval?.sessionIDs ?? []
             : []
-        let content = VStack(spacing: density == .compact ? CompactSessionRowMetrics.spacing : 6) {
+        // island: with more cards than the window shows, build and lay out only
+        // the ones scrolled into view. A plain VStack inside the AppKit scroll
+        // view laid out every card (23 in practice) on each frame of the open
+        // animation and on every mascot tick. Only for the count-based scroll
+        // (comfortable density), whose decision doesn't depend on the
+        // measured height a lazy stack only estimates.
+        let lazyList = needsScroll && density == .comfortable && totalSessionCount > maxVisibleSessions
+        let content = AdaptiveVStack(lazy: lazyList, spacing: density == .compact ? CompactSessionRowMetrics.spacing : 6) {
             ForEach(groups, id: \.header) { group in
                 if !group.header.isEmpty {
                     HStack(spacing: 6) {
@@ -3130,6 +3152,9 @@ private struct SessionListView: View {
                             compactStatusWidth: compactColumns.status,
                             markedForRemoval: marked
                         )
+                        // island: skip the body of a card whose inputs didn't change
+                        // (any write to `sessions` re-runs this list).
+                        .equatable()
                         .opacity(marked ? 0.6 : 1)
                         .accessibilityHint(marked ? Text(L10n.shared["remove_idle_sessions_marked"]) : Text(""))
                     }
@@ -3149,7 +3174,9 @@ private struct SessionListView: View {
         .padding(.vertical, 4)
         // The same in both branches: inside the scroll view the content still
         // lays out at its natural height, so switching never flips it back.
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+        // island: not for the lazy list, whose scroll decision is count-based:
+        // its natural height is an estimate that measures every card.
+        .onGeometryChange(for: CGFloat.self) { lazyList ? 0 : $0.size.height } action: { if !lazyList { contentHeight = $0 } }
         // Cards needing you sort to the top — but not while the pointer is on
         // the list, where a card moving would put another under the cursor
         // just as it clicks. The list re-sorts once the pointer leaves. The
@@ -3175,7 +3202,25 @@ private struct SessionListView: View {
         }
 
         VStack(spacing: 0) {
-            if needsScroll {
+            if lazyList {
+                // island: SwiftUI's own scroll view, so the lazy stack knows
+                // what is visible (inside ThinScrollView's NSHostingView it
+                // would build every card anyway).
+                let maxHeight = SessionListMetrics.scrollHeight(maxVisibleSessions: maxVisibleSessions) - reservedHeight
+                ScrollView(.vertical) {
+                    content
+                }
+                // Fixed size: asked for its natural size, a scroll view measures its
+                // whole content, which for a lazy stack means every card.
+                .frame(maxWidth: .infinity, minHeight: maxHeight, maxHeight: maxHeight)
+                .clipShape(
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 0, bottomLeadingRadius: 20,
+                        bottomTrailingRadius: 20, topTrailingRadius: 0,
+                        style: .continuous
+                    )
+                )
+            } else if needsScroll {
                 ThinScrollView(maxHeight: SessionListMetrics.scrollHeight(maxVisibleSessions: maxVisibleSessions) - reservedHeight) {
                     content
                 }
@@ -3817,6 +3862,60 @@ private struct UsageSparkline: View {
 }
 
 /// Thin overlay scrollbar via NSScrollView — ignores system "show scrollbar" preference.
+/// island: lets the list skip re-rendering cards whose inputs are unchanged.
+/// The session is compared bit for bit: its arrays and strings share storage
+/// until written (the card keeps a copy, so a write copies), so equal bits
+/// mean an unchanged session; unequal bits only cost a re-render, as before.
+/// `appState` is left out: what the card reads from it is tracked by
+/// Observation on its own.
+extension SessionCard: Equatable {
+    static func == (lhs: SessionCard, rhs: SessionCard) -> Bool {
+        guard IslandPerfCounters.cardEqualityEnabled else { return false }
+        return lhs.sessionId == rhs.sessionId
+            && lhs.isCompletion == rhs.isCompletion
+            && lhs.density == rhs.density
+            && lhs.compactProjectWidth == rhs.compactProjectWidth
+            && lhs.compactStatusWidth == rhs.compactStatusWidth
+            && lhs.markedForRemoval == rhs.markedForRemoval
+            && lhs.renderMinute == rhs.renderMinute
+            && lhs.appState === rhs.appState
+            && bitwiseEqual(lhs.session, rhs.session)
+    }
+}
+
+private func bitwiseEqual<T>(_ a: T, _ b: T) -> Bool {
+    withUnsafeBytes(of: a) { pa in
+        withUnsafeBytes(of: b) { pb in
+            pa.count == pb.count && memcmp(pa.baseAddress!, pb.baseAddress!, pa.count) == 0
+        }
+    }
+}
+
+/// island: body-evaluation counters for the perf benchmark
+/// (`island.perf.dump` writes them to /tmp/island-perf-counters.txt).
+@MainActor
+enum IslandPerfCounters {
+    static var cardBodies = 0
+    static var listBodies = 0
+    /// Off only for before/after measurements ("island.perf.equality" "off").
+    static var cardEqualityEnabled = true
+}
+
+/// island: a VStack, or a LazyVStack when `lazy`, with the same content.
+private struct AdaptiveVStack<Content: View>: View {
+    let lazy: Bool
+    let spacing: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if lazy {
+            LazyVStack(spacing: spacing, content: content)
+        } else {
+            VStack(spacing: spacing, content: content)
+        }
+    }
+}
+
 private struct ThinScrollView<Content: View>: NSViewRepresentable {
     let maxHeight: CGFloat
     @ViewBuilder let content: Content
@@ -3848,6 +3947,10 @@ private struct ThinScrollView<Content: View>: NSViewRepresentable {
         scrollView.scrollerKnobStyle = .light
 
         let hosting = NSHostingView(rootView: content)
+        // island: only the intrinsic size is needed (the document's height).
+        // The default also derives min/max size constraints, each another
+        // full sizeThatFits pass over every card on every update.
+        hosting.sizingOptions = [.intrinsicContentSize]
         hosting.translatesAutoresizingMaskIntoConstraints = false
         scrollView.documentView = hosting
 
@@ -4226,6 +4329,9 @@ private struct SessionCard: View {
     var compactStatusWidth: CGFloat = 64
     /// The remove-idle banner is up and would take this card.
     var markedForRemoval = false
+    /// island: the minute this card value was made. Part of `==` so the
+    /// card's elapsed-time tag still moves on while equality skips re-renders.
+    var renderMinute = Int(Date.timeIntervalSinceReferenceDate / 60)
     @State private var hovering = false
     @State private var failureShakeOffset: CGFloat = 0
     @State private var jumpValidationTask: Task<Void, Never>?
@@ -4288,6 +4394,7 @@ private struct SessionCard: View {
     }
 
     var body: some View {
+        let _ = IslandPerfCounters.cardBodies += 1 // island: perf counter
         Group {
             if isCompactRow {
                 compactBody

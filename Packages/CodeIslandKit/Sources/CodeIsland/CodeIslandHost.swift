@@ -34,6 +34,71 @@ public enum CodeIslandHost {
         controller = c
         AppDelegate.current = c
         c.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
+        installPerfToggle(c.appState)
+    }
+
+    /// island: benchmark hook. Posting the distributed notification
+    /// "island.perf.toggle" opens / closes the session list with the same
+    /// animations a hover uses, so open performance can be measured without
+    /// driving the mouse. Inert unless something posts it.
+    private static var perfObserver: NSObjectProtocol?
+    private static var perfDumpObserver: NSObjectProtocol?
+    private static var perfDumpStart = Date()
+    private static var perfEqualityObserver: NSObjectProtocol?
+    private static func installPerfToggle(_ appState: AppState) {
+        perfEqualityObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("island.perf.equality"), object: nil, queue: .main
+        ) { note in
+            MainActor.assumeIsolated {
+                IslandPerfCounters.cardEqualityEnabled = (note.object as? String) != "off"
+            }
+        }
+        // "island.perf.dump": append the body counters since the last dump
+        // to /tmp/island-perf-counters.txt and reset them.
+        perfDumpObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("island.perf.dump"), object: nil, queue: .main
+        ) { note in
+            MainActor.assumeIsolated {
+                let secs = Date().timeIntervalSince(perfDumpStart)
+                let line = String(
+                    format: "%@ secs=%.1f cardBodies=%d listBodies=%d sessions=%d surface=%@\n",
+                    (note.object as? String) ?? "-", secs,
+                    IslandPerfCounters.cardBodies, IslandPerfCounters.listBodies,
+                    appState.sessions.count, String(describing: appState.surface)
+                )
+                IslandPerfCounters.cardBodies = 0
+                IslandPerfCounters.listBodies = 0
+                perfDumpStart = Date()
+                let url = URL(fileURLWithPath: "/tmp/island-perf-counters.txt")
+                if let h = try? FileHandle(forWritingTo: url) {
+                    h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close()
+                } else {
+                    try? Data(line.utf8).write(to: url)
+                }
+            }
+        }
+        perfObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("island.perf.toggle"), object: nil, queue: .main
+        ) { [weak appState] note in
+            MainActor.assumeIsolated {
+                guard let appState else { return }
+                if appState.surface == .collapsed {
+                    // "single" in the notification's object: one session's card
+                    // (the completion-card layout) instead of the whole list.
+                    let single = (note.object as? String) == "single"
+                    let first = appState.sessionListOrder().first
+                    withAnimation(NotchAnimation.open) {
+                        if single, let first {
+                            appState.surface = .completionCard(sessionId: first)
+                        } else {
+                            appState.surface = .sessionList
+                        }
+                    }
+                } else {
+                    withAnimation(NotchAnimation.close) { appState.surface = .collapsed }
+                }
+            }
+        }
     }
 
     /// Saves sessions and stops the hook server. Call from `applicationWillTerminate`.
