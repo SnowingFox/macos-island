@@ -47,6 +47,12 @@ struct IslandMusicTab: View {
                     .frame(width: 78, height: 78)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.08), lineWidth: 1))
+                    .overlay(alignment: .bottomTrailing) {
+                        IslandSourceAppBadge(
+                            icon: music.usingAppIconForArtwork ? nil : IslandNowPlaying.shared.icon(for: music.bundleIdentifier),
+                            size: 18, inset: 4
+                        )
+                    }
                     .onTapGesture { music.openMusicApp() }
                     .help("Open player")
 

@@ -68,8 +68,12 @@ final class IslandNowPlaying: ObservableObject {
     @Published private(set) var art: NSImage?
     @Published private(set) var title = ""
     @Published private(set) var tint: Color = .white
+    /// Icon of the app that is playing (汽水音乐, Spotify, Music, a browser…),
+    /// or nil when the artwork already is that icon.
+    @Published private(set) var sourceIcon: NSImage?
 
     private var cancellables: Set<AnyCancellable> = []
+    private var iconCache: [String: NSImage] = [:]
 
     func start() {
         guard cancellables.isEmpty else { return }
@@ -97,6 +101,44 @@ final class IslandNowPlaying: ObservableObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] in self?.tint = Color(nsColor: $0) }
             .store(in: &cancellables)
+        music.$bundleIdentifier
+            .combineLatest(music.$usingAppIconForArtwork)
+            .removeDuplicates { $0 == $1 }
+            .receive(on: RunLoop.main)
+            .sink { [weak self] bundleID, artIsAppIcon in
+                self?.sourceIcon = artIsAppIcon ? nil : self?.icon(for: bundleID)
+            }
+            .store(in: &cancellables)
+    }
+
+    func icon(for bundleID: String?) -> NSImage? {
+        guard let bundleID, !bundleID.isEmpty else { return nil }
+        if let cached = iconCache[bundleID] { return cached }
+        let icon = AppIconAsNSImage(for: bundleID)
+        iconCache[bundleID] = icon
+        return icon
+    }
+}
+
+/// The playing app's icon in the bottom-right corner of the artwork, as
+/// boringNotch's home view shows it.
+struct IslandSourceAppBadge: View {
+    let icon: NSImage?
+    var size: CGFloat
+    var inset: CGFloat
+
+    var body: some View {
+        if let icon {
+            Image(nsImage: icon)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+                .shadow(color: .black.opacity(0.5), radius: 1.5, y: 0.5)
+                .padding(inset)
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -121,20 +163,30 @@ struct IslandNowPlayingArt: View {
         }
         .frame(width: 22, height: 22)
         .clipShape(RoundedRectangle(cornerRadius: 5))
+        // Overlaid after the clip so the badge can sit on the corner.
+        .overlay(alignment: .bottomTrailing) {
+            IslandSourceAppBadge(icon: nowPlaying.sourceIcon, size: 10, inset: -2)
+        }
         .help(nowPlaying.title)
     }
 }
 
-/// Collapsed bar, right of the notch: a still waveform in the art's colour.
-/// Deliberately not animated: a repeating symbol effect lays the bar out on
-/// every display frame.
+/// Collapsed bar, right of the notch: boringNotch's bouncing spectrum,
+/// filled with the artwork's average colour (Settings › Media › colored
+/// spectrogram), white otherwise. The bars are Core Animation layers, so
+/// they move without SwiftUI laying the bar out each frame.
 struct IslandNowPlayingIndicator: View {
     @ObservedObject private var nowPlaying = IslandNowPlaying.shared
+    @Default(.coloredSpectrogram) private var coloredSpectrogram
 
     var body: some View {
-        Image(systemName: "waveform")
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(nowPlaying.tint.opacity(0.9))
+        Rectangle()
+            .fill(coloredSpectrogram ? AnyShapeStyle(nowPlaying.tint.gradient) : AnyShapeStyle(Color.white))
             .frame(width: 22, height: 22)
+            .mask {
+                AudioSpectrumView(isPlaying: .constant(nowPlaying.isPlaying))
+                    .frame(width: 16, height: 12)
+            }
+            .accessibilityLabel(nowPlaying.isPlaying ? "Playing" : "Paused")
     }
 }
