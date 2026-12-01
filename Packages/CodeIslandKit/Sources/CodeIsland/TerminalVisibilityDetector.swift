@@ -189,6 +189,12 @@ struct TerminalVisibilityDetector {
             }
         }
 
+        // island: the Herdr desktop app — the same target the jump used, so a
+        // landed click reads as landed and the panel collapses instead of shaking.
+        if let target = HostAppJump.herdrAppTarget(for: session) {
+            return HostAppJump.isHerdrAppFocused(target)
+        }
+
         // Herdr owns the pane below the outer terminal. Route on the same
         // predicate `TerminalActivator` uses, so validation can never ask Herdr
         // about a jump that was actually handed to tmux/zellij.

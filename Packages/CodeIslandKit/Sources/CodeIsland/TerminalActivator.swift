@@ -144,7 +144,16 @@ struct TerminalActivator {
             HostHarnessSupport.activate(harness: harness, session: session, sessionId: sessionId)
             return
         }
+        // island: the Herdr desktop app (dev.herdr.app) keeps every session in
+        // one window; its terminals carry HC_TERMINAL_ID, not the Herdr TUI's
+        // HERDR_PANE_ID, so the route below never matched them and the click
+        // fell through to TERM_PROGRAM=ghostty.
+        if let target = HostAppJump.herdrAppTarget(for: session) {
+            activateHerdrApp(target, session: session)
+            return
+        }
         if allowHerdr && activateHerdrIfAvailable(session: session, sessionId: sessionId) {
+            JumpLog.info("route herdr-tui pane=\(session.herdrPaneId ?? "-")")
             return
         }
 
@@ -212,7 +221,23 @@ struct TerminalActivator {
             return
         }
 
+        JumpLog.info("route terminal bundle=\(session.termBundleId ?? "-") term=\(session.termApp ?? "-") source=\(session.source)")
         activateTerminal(session: session, sessionId: sessionId)
+    }
+
+    // island: Herdr desktop app — raise it, then show the session's terminal.
+    private static func activateHerdrApp(_ target: HerdrAppJumpTarget, session: SessionSnapshot) {
+        JumpLog.info("route herdr-app bundle=\(target.bundleId) terminal=\(target.terminalId)")
+        raiseAppWithoutQuickTerminal(bundleId: target.bundleId)
+        let tmuxPane = session.tmuxPane
+        let tmuxEnv = session.tmuxEnv
+        DispatchQueue.global(qos: .userInitiated).async {
+            _ = HostAppJump.focusHerdrApp(target)
+            // tmux inside the Herdr terminal: pick its pane too.
+            if let pane = tmuxPane, !pane.isEmpty {
+                DispatchQueue.main.async { activateTmux(pane: pane, tmuxEnv: tmuxEnv) }
+            }
+        }
     }
 
     private static func activateTerminal(
@@ -262,11 +287,10 @@ struct TerminalActivator {
         // Its own ORCA_* vars survive every path, and ORCA_TERMINAL_HANDLE is what
         // `orca terminal switch` takes, which is the only way to reach one specific
         // worktree tab when several worktrees of the same repo are open (#302).
-        if session.orcaTerminalHandle != nil
-            || session.orcaWorktreeId != nil
-            || session.termBundleId == orcaBundleId
-            || lower == "orca" {
-            activateOrca(terminalHandle: session.orcaTerminalHandle)
+        // island: Orca forks (TTADK x Orca, TMates Orca) keep their own bundle
+        // id, CLI and runtime file; HostAppJump picks the session's own build.
+        if let target = HostAppJump.orcaTarget(for: session) {
+            activateOrca(target)
             return
         }
 
@@ -461,7 +485,10 @@ struct TerminalActivator {
         tmuxPane: String? = nil,
         tmuxEnv: String? = nil
     ) {
-        guard let cwd = cwd, !cwd.isEmpty else { bringToFront("Ghostty"); return }
+        guard let cwd = cwd, !cwd.isEmpty else {
+            JumpLog.info("ghostty: no cwd, app-level only")
+            bringToFront("Ghostty"); return
+        }
         // Ensure app is running, unhidden, and brought to front (Space switching)
         guard let app = NSWorkspace.shared.runningApplications.first(where: {
             $0.bundleIdentifier == "com.mitchellh.ghostty"
@@ -679,7 +706,8 @@ struct TerminalActivator {
         // Out of process like every other activation script (see AppleScriptRunner).
         // Already on a background queue (see DispatchQueue.global wrap above), so
         // launch directly instead of paying runAppleScript's extra dispatch hop.
-        scriptRunner.launch(script)
+        // island: logged, so a refused Automation prompt shows up in the jump log.
+        HostAppJump.launchLoggedAppleScript(script, label: "ghostty", runner: scriptRunner)
         } // end DispatchQueue.global async
     }
 
@@ -1045,21 +1073,19 @@ struct TerminalActivator {
     /// Raise Orca and, when we know which terminal the session runs in, switch the
     /// UI to that tab. Window-title matching cannot do this job: two worktrees of
     /// one repo share the repo name, which is exactly the case that was broken.
-    private static func activateOrca(terminalHandle: String?) {
-        if NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == orcaBundleId }) {
-            activateByBundleId(orcaBundleId)
+    /// island: raises the session's own Orca build and runs that build's CLI
+    /// with its data folder (HostAppJump.switchOrca); the stock bundle id and
+    /// the `orca` on PATH pointed at a different fork on this Mac.
+    private static func activateOrca(_ target: OrcaJumpTarget) {
+        let bundleId = HostAppJump.orcaBundleId(for: target)
+        JumpLog.info("route orca bundle=\(bundleId) handle=\(target.terminalHandle ?? "-")")
+        if appURL(forBundleId: bundleId) != nil {
+            activateByBundleId(bundleId)
         } else {
             bringToFront("Orca")
         }
-
-        // The CLI ships inside the app bundle as well as on PATH, so check both.
-        guard let handle = terminalHandle, !handle.isEmpty,
-              let bin = findBinary("orca", extraPaths: [
-                  "/Applications/Orca.app/Contents/Resources/bin/orca",
-                  NSHomeDirectory() + "/Applications/Orca.app/Contents/Resources/bin/orca",
-              ]) else { return }
         DispatchQueue.global(qos: .userInitiated).async {
-            _ = runProcess(bin, args: ["terminal", "switch", "--terminal", handle, "--json"])
+            _ = HostAppJump.switchOrca(target, bundleId: bundleId)
         }
     }
 

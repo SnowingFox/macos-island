@@ -167,6 +167,14 @@ public struct SessionSnapshot: Sendable {
     /// Claude Agent Teams sessions), which is what used to send click-to-jump
     /// to a blank Terminal.app window.
     public var orcaWorktreeId: String?
+    /// island: the Orca fork's CLI folder (ORCA_CLI_BIN_DIR) and user-data
+    /// folder (ORCA_USER_DATA_PATH); see HostAppJumpRouting.orca.
+    public var orcaCliBinDir: String?
+    public var orcaUserDataPath: String?
+    /// island: Herdr desktop app terminal address (HC_TERMINAL_ID) and the
+    /// app home that owns it (HERDR_APP_HOME, Herdr Dev only).
+    public var herdrAppTerminalId: String?
+    public var herdrAppHome: String?
     /// Claude Desktop's own id for a Code-tab session (`local_…`, from
     /// CLAUDE_CODE_HOST_SESSION_ID) — what its `claude://code/continue` link
     /// takes to open that exact session instead of just raising the app.
@@ -2166,6 +2174,20 @@ public func extractMetadata(into sessions: inout [String: SessionSnapshot], sess
     }
     if let orcaWorktree = event.rawJSON["_orca_worktree_id"] as? String, !orcaWorktree.isEmpty {
         sessions[sessionId]?.orcaWorktreeId = orcaWorktree
+    }
+    // island: Orca fork CLI + data folder, Herdr desktop app terminal. Never
+    // from a remote hook: the CLI it names would run on this Mac.
+    if SubsessionRouter.remoteHostId(in: event.rawJSON) == nil {
+        if let binDir = event.rawJSON["_orca_cli_bin_dir"] as? String, !binDir.isEmpty {
+            sessions[sessionId]?.orcaCliBinDir = binDir
+        }
+        if let userData = event.rawJSON["_orca_user_data_path"] as? String, !userData.isEmpty {
+            sessions[sessionId]?.orcaUserDataPath = userData
+        }
+        if let terminal = event.rawJSON["_herdr_app_terminal_id"] as? String, !terminal.isEmpty {
+            sessions[sessionId]?.herdrAppTerminalId = terminal
+            sessions[sessionId]?.herdrAppHome = event.rawJSON["_herdr_app_home"] as? String
+        }
     }
     // Claude Desktop Code-tab session id (injected by bridge from
     // CLAUDE_CODE_HOST_SESSION_ID).

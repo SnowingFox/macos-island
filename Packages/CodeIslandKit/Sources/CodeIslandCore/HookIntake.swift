@@ -156,6 +156,10 @@ public struct HookIntake {
         "HERDR_ENV", "HERDR_PANE_ID", "HERDR_SOCKET_PATH", "HERDR_BIN_PATH",
         "SUPERSET_WORKSPACE_ID", "SUPERSET_PANE_ID", "SUPERSET_TERMINAL_ID",
         "ORCA_TERMINAL_HANDLE", "ORCA_WORKTREE_ID",
+        // island: the Orca fork's own CLI + data folder, and the Herdr desktop
+        // app's terminal address (HostAppJumpRouting).
+        "ORCA_CLI_BIN_DIR", "ORCA_USER_DATA_PATH",
+        "HC_TERMINAL_ID", "HERDR_APP_HOME",
         ClaudeDesktopCodeSession.hostSessionEnvKey,
     ]
 
@@ -640,6 +644,26 @@ public struct HookIntake {
         }
         if let orcaWorktree = env["ORCA_WORKTREE_ID"], !orcaWorktree.isEmpty {
             json["_orca_worktree_id"] = orcaWorktree
+        }
+        // island: Orca forks (TTADK x Orca, TMates Orca) each ship their own CLI
+        // and user-data folder; the stock `orca` on PATH can't see their terminals.
+        if let binDir = env["ORCA_CLI_BIN_DIR"], !binDir.isEmpty {
+            json["_orca_cli_bin_dir"] = binDir
+        }
+        if let userData = env["ORCA_USER_DATA_PATH"], !userData.isEmpty {
+            json["_orca_user_data_path"] = userData
+        }
+        // island: the Herdr desktop app (dev.herdr.app) runs sessions in
+        // herdr-core terminals; HC_TERMINAL_ID is the address `herdr-app do
+        // agent.focus` takes. It exports no HERDR_PANE_ID, so the Herdr TUI
+        // route above never applies to it.
+        if HostAppJumpRouting.isHerdrAppBundle(env["__CFBundleIdentifier"]),
+           let terminal = env["HC_TERMINAL_ID"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           HostAppJumpRouting.isValidHerdrTerminalId(terminal) {
+            json["_herdr_app_terminal_id"] = terminal
+            if let home = env["HERDR_APP_HOME"], home.hasPrefix("/") {
+                json["_herdr_app_home"] = home
+            }
         }
 
         // Claude Desktop Code tab: Claude Desktop's own id for this session. The hook's
