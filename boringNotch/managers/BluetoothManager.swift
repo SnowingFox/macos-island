@@ -5,6 +5,7 @@
 //  Monitors Bluetooth device connections and shows sneak peek notifications.
 //
 
+import CoreBluetooth
 import IOBluetooth
 import SwiftUI
 import Defaults
@@ -26,6 +27,11 @@ class BluetoothManager: NSObject, ObservableObject {
 
     func startMonitoring() {
         guard Defaults[.enableBluetoothNotifications] else { return }
+        // IOBluetooth's first call blocks the calling (main) thread until the
+        // Bluetooth permission prompt is answered, which freezes the whole app
+        // (and never returns while the screen is locked). Only register once
+        // access has already been granted.
+        guard CBManager.authorization == .allowedAlways else { return }
         connectNotification = IOBluetoothDevice.register(forConnectNotifications: self, selector: #selector(deviceConnected(_:device:)))
     }
 

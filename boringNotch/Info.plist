@@ -10,6 +10,10 @@
 	<string>Microphone access is needed for the voice-to-text input feature (press and hold Fn).</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Speech recognition is used to convert your voice into text for direct input.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>island uses Bluetooth to mirror agent status onto a Buddy desk device, if you turn that on.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>island advertises itself on the local network so an iPhone companion can mirror agent status, if you turn that on.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

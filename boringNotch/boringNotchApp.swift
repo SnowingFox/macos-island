@@ -6,6 +6,7 @@
 //
 
 import AVFoundation
+import CodeIsland
 import Combine
 import Defaults
 import KeyboardShortcuts
@@ -67,11 +68,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var windowScreenDidChangeObserver: Any?
     private var dragDetectors: [String: DragDetector] = [:] // UUID -> DragDetector
 
+    /// CodeIsland's notch panel replaces boringNotch's own notch windows. The
+    /// old window code stays behind this flag until its tabs move into the panel.
+    static let usesCodeIslandPanel = true
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         return false
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if Self.usesCodeIslandPanel {
+            CodeIslandHost.stop()
+        }
         NotificationCenter.default.removeObserver(self)
         if let observer = screenLockedObserver {
             DistributedNotificationCenter.default().removeObserver(observer)
@@ -175,7 +183,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func setupDragDetectors() {
         cleanupDragDetectors()
 
-        guard Defaults[.expandedDragDetection] else { return }
+        guard !Self.usesCodeIslandPanel, Defaults[.expandedDragDetection] else { return }
 
         if Defaults[.showOnAllDisplays] {
             for screen in NSScreen.screens {
@@ -523,9 +531,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             MarketManager.shared.startMonitoring()
         }
 
-        BluetoothManager.shared.startMonitoring()
+        if Self.usesCodeIslandPanel {
+            // CodeIsland's PanelWindowController owns the notch window now.
+            // Started before Bluetooth: IOBluetooth's first call blocks the main
+            // thread until the Bluetooth permission prompt is answered.
+            CodeIslandHost.start()
+            DispatchQueue.main.async {
+                BluetoothManager.shared.startMonitoring()
+            }
+        } else {
+            BluetoothManager.shared.startMonitoring()
+        }
 
-        if !Defaults[.showOnAllDisplays] {
+        if Self.usesCodeIslandPanel {
+            // Notch window already handled above.
+        } else if !Defaults[.showOnAllDisplays] {
             let viewModel = self.vm
             let window = createBoringNotchWindow(
                 for: NSScreen.main ?? NSScreen.screens.first!, with: viewModel)
@@ -590,6 +610,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func adjustWindowPosition(changeAlpha: Bool = false) {
+        guard !Self.usesCodeIslandPanel else { return }
         if Defaults[.showOnAllDisplays] {
             let currentScreenUUIDs = Set(NSScreen.screens.compactMap { $0.displayUUID })
 
