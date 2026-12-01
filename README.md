@@ -1,121 +1,71 @@
-<h1 align="center">
-  <br>
-  Island
-  <br>
-</h1>
+<p align="center">
+  <img src="boringNotch/Assets.xcassets/AppIcon.appiconset/icon_256x256.png" alt="Island" width="128" />
+</p>
+
+<h1 align="center">Island</h1>
 
 <p align="center">
-  <strong>Turn your MacBook's notch into a Dynamic Island</strong>
+  <strong>Your coding agents, music, todos and translation in the MacBook notch</strong>
 </p>
 
 <p align="center">
-  <a title="Crowdin" target="_blank" href="https://crowdin.com/project/boring-notch"><img src="https://badges.crowdin.net/boring-notch/localized.svg"></a>
-  <img src="https://github.com/TheBoredTeam/boring.notch/actions/workflows/cicd.yml/badge.svg" alt="CI: macOS Release build" style="margin-right: 10px;" />
-  <a href="https://discord.gg/c8JXA7qrPm">
-    <img src="https://dcbadge.limes.pink/api/server/https://discord.gg/c8JXA7qrPm?style=flat" alt="Discord" />
-  </a>
-  <a href="https://www.ko-fi.com/alexander5015">
-    <img src="https://srv-cdn.himpfen.io/badges/kofi/kofi-flat.svg" alt="Ko-Fi" />
-  </a>
-</p>
-
-<p align="center">
-  <img src="https://github.com/user-attachments/assets/2d5f69c1-6e7b-4bc2-a6f1-bb9e27cf88a8" alt="Demo" width="800" />
+  <a href="https://github.com/SnowingFox/macos-island/actions/workflows/ci.yml"><img src="https://github.com/SnowingFox/macos-island/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/SnowingFox/macos-island/releases/latest"><img src="https://img.shields.io/github/v/release/SnowingFox/macos-island" alt="Latest release" /></a>
 </p>
 
 ---
 
 ## What is Island?
 
-**Island** transforms your MacBook's notch from dead space into a living, interactive hub. Inspired by the iPhone's Dynamic Island, it brings music controls, calendar, file shelf, system HUDs, and widgets right to the top of your screen.
-
-- **Hover** to peek at what's playing or your next meeting
-- **Click** to expand into a full control center
-- **Drop files** to quickly share via AirDrop
-- **Control everything** without leaving your current app
-
----
+Island is macos-island with [CodeIsland](https://github.com/wxtsky/CodeIsland)'s agent panel
+built in. Hover over the notch to see what your Claude Code, Codex, Cursor and Gemini CLI
+sessions are doing, answer them without switching windows, and use the other tabs for music,
+todos, your day and translation. The UI is drawn in a pixel style throughout.
 
 ## Features
 
+### 🤖 Agents
+- Live status of Claude Code, Codex, Cursor and Gemini CLI sessions
+- Approve or deny tool calls and answer agent questions from the notch
+- Click a session card to jump to its own terminal: the Herdr pane, the Orca tab or the Ghostty window it runs in
+
 ### 🎵 Music
-- Live activity showing current playback
-- Full player with album art, lyrics, and visualizer
-- Works with Apple Music, Spotify, YouTube Music, and any app using Now Playing
+- Now Playing for Apple Music, Spotify and any app that reports to Now Playing, with playback controls
 
-### 📅 Calendar & Weather
-- Time, date, and upcoming events at a glance
-- Weather with animated particles
-- Reminders integration
+### ✅ Todo
+- Quick task list with due dates, grouped by day
 
-### 📦 Shelf
-- Drag & drop files for quick access
-- One-click AirDrop sharing
-- Persistent storage across sessions
+### 📅 Today
+- Calendar events and weather for the day
 
-### 📁 DynaClip
-- Mini **file browser** in the notch: pinned folders, grid or list, quick navigation (see in-app tab / settings)
+### 🌐 Translate
+- Select text anywhere and press **⌘T** (change it in **Settings → Translate**)
+- Google, Microsoft, or a local [magpie](https://usemagpie.ai) gateway (any OpenAI-compatible endpoint); its API key is kept in the Keychain
+- Dictionary and explain cards for single words
 
-### 🎛️ System HUDs
-- Replace macOS volume, brightness, and backlight overlays
-- Clean, minimal indicators that don't disrupt your workflow
+## Install
 
-### 🪞 Mirror
-- Quick camera preview in the notch
-- Perfect for video call check-ins
+Requires macOS 26. Builds are universal (Apple Silicon and Intel).
 
-### ⏱️ Pomodoro
-- Built-in focus timer
-- Visual progress indicator
+### From a release
 
-### 📈 Market Ticker
-- Live crypto, stock, and commodity prices
-- Customizable watchlist
+Download `Island-<version>.dmg` from [Releases](https://github.com/SnowingFox/macos-island/releases/latest),
+drag Island to Applications and open it.
 
-### 🌐 Translation
-- Instant translation for selected text
-- Keyboard shortcut activation (**Fn + Y**)
+The app is ad-hoc signed and not notarized, so macOS blocks the first launch. Right-click
+Island → Open, or run:
 
-### 🎙️ Voice input (dictation)
-- **Hold the Fn key** (alone, after a short delay) to start — you don’t need to open the notch first
-- **Release Fn** to paste the transcript into the app that had focus
-- **Esc** cancels the current session; pressing another key while holding **Fn** cancels dictation so shortcuts like **Fn + T** / **Fn + I** still work
-- Live transcription in the closed notch (and expanded UI when needed), with permission / on-device asset flows handled in-app
+```sh
+xattr -dr com.apple.quarantine /Applications/Island.app
+```
 
-### ✅ Todo List
-- Quick capture of tasks with due dates and grouped-by-day list
-- **Fn + T** to open from anywhere
+A release copy doesn't update itself; download the next release to update.
 
-### 💡 Inspiration
-- Chat-style scratchpad for ideas; copy one or all entries
-- **Fn + I** to open from anywhere
+### From source, with updates from git
 
-### 🎨 Liquid Glass
-- Optional translucent glass background
-- Beautiful depth and blur effects when the notch is open
+You need Xcode 26.
 
-### ✨ Smart States
-The notch intelligently shows what matters:
-- Music playing? See the live activity
-- Battery charging? See the status
-- Files dragged nearby? Shelf opens automatically
-- Fullscreen video? Notch hides itself
-
----
-
-## Installation
-
-**Requirements:**
-- macOS 14 Sonoma or later
-- MacBook with notch (Apple Silicon or Intel)
-
-### Install / Update
-
-Island installs from its git clone and updates itself from it: the app is
-built from your checkout and updated by fast-forwarding the tracked branch.
-You need Xcode.
-
-```bash
+```sh
 git clone https://github.com/SnowingFox/macos-island.git ~/dev/macos-island
 cd ~/dev/macos-island
 ./island setup
@@ -125,13 +75,14 @@ cd ~/dev/macos-island
 launch at login and opens it. Clone outside `~/Desktop`, `~/Documents` and
 `~/Downloads` (macOS privacy protection covers them).
 
-Island follows the branch it was set up on. It checks the remote 2 minutes after it
-starts, after your Mac wakes and every 15 minutes (change this in Settings → Updates);
-a check is one `git ls-remote`, and it fetches only when the branch moved. When new
-commits are there, the menu bar item shows **Update Island**, and Settings → Updates
-lists them. Updating fast-forwards the branch, rebuilds, swaps the app and relaunches;
-a failed build moves the branch back and leaves the installed app alone. Updates
-refuse while tracked files have local changes.
+Island installs from its git clone and updates itself from it: the app is built from your
+checkout and updated by fast-forwarding the tracked branch. It checks the remote 2 minutes
+after it starts, after your Mac wakes and every 15 minutes (change this in
+**Settings → Updates**). A check is one `git ls-remote`, and it fetches only when the branch
+moved. When new commits are there, the menu bar item shows **Update Island**, and
+Settings → Updates lists them. Updating fast-forwards the branch, rebuilds, swaps the app
+and relaunches; a failed build moves the branch back and leaves the installed app alone.
+Updates refuse while tracked files have local changes.
 
 | | |
 | --- | --- |
@@ -139,127 +90,60 @@ refuse while tracked files have local changes.
 | `./island check` | Show the commits waiting on the remote, grouped by scope |
 | `./island doctor` | Check the clone, Xcode, the installed app, login item and hook socket, with a fix for each failure |
 | `./island autostart on\|off` | Launch at login |
-| `./island uninstall` | Remove the app and its login item (agent hooks are left; it prints how to remove them) |
+| `./island uninstall` | Remove the app and its login item |
 
 The previous build is kept as `~/Applications/.Island.prev.app`. Logs are in
 `~/Library/Logs/Island/`, update state in `~/Library/Application Support/Island/update.json`.
 
----
+## Agent hooks
 
-## Usage
+On first launch Island copies its hook bridge to `~/.codeisland/` and adds hook entries to
+`~/.claude/settings.json`, `~/.codex/hooks.json`, `~/.cursor/hooks.json` and
+`~/.gemini/settings.json`. The agents report to Island over a local socket
+(`/tmp/codeisland-<uid>.sock`); nothing leaves your Mac.
 
-- **Hover** over the notch to expand
-- **Click** to toggle open/closed
-- **Swipe down** to open (if gestures enabled)
-- **Drop files** near the notch to open Shelf
-- Use the **menu bar star** to access settings
+To remove the hooks, use **Settings → Hooks → Uninstall** before deleting the app, or
+delete the entries that run `~/.codeisland/codeisland-bridge` (or `codeisland-hook.sh`)
+from those files and then remove `~/.codeisland`.
 
-### Keyboard shortcuts (global)
+## Permissions
 
-| Shortcut | Action |
-|----------|--------|
-| **Hold Fn** | Start voice dictation (release to paste, Esc to cancel) |
-| **Fn + Y** | Translate selected text |
-| **Fn + T** | Open Todo List |
-| **Fn + I** | Open Inspiration |
+Island asks for these when a feature first needs them:
 
-Some shortcuts can be remapped in Island’s **Settings → Keyboard**; others use the defaults above.
+| Permission | Used for |
+| --- | --- |
+| Accessibility | Reading the selected text for Translate |
+| Automation | Jumping to a Ghostty window |
+| Calendar | The Today tab |
+| Location | Weather in the Today tab |
+| Bluetooth | Mirroring agent status to a Buddy desk device, if you turn that on |
+| Local Network | Mirroring agent status to the iPhone companion, if you turn that on |
 
-> **Voice input:** Requires **Microphone** and **Speech Recognition** (and related dictation assets where applicable). Hold-to-dictate uses an accessibility event tap — grant **Accessibility** to Island (and the XPC helper if prompted) in **System Settings → Privacy & Security** if Fn hold doesn’t start.
+## Releases
 
----
+Every merge to `master` is built and published by GitHub Actions
+([`release.yml`](.github/workflows/release.yml)). The version comes from the commits since
+the last `v*` tag: a `feat` commit bumps the minor version, anything else the patch. The
+release gets the DMG, the zip and `SHA256SUMS.txt`. Docs-only merges and merges whose head
+commit says `[skip release]` are not released. Pull requests are built by
+[`ci.yml`](.github/workflows/ci.yml). See [BUILD.md](BUILD.md) for building by hand.
 
-## Roadmap
+## Development
 
-- [x] Music live activity with lyrics
-- [x] Calendar & reminders integration
-- [x] Weather widget with particles
-- [x] File shelf with AirDrop
-- [x] DynaClip — mini file browser in the notch (pinned folders)
-- [x] Mirror / camera preview
-- [x] Battery & charging indicator
-- [x] System HUD replacement (volume, brightness)
-- [x] Pomodoro timer
-- [x] Market ticker
-- [x] Translation
-- [x] Liquid glass mode
-- [x] Voice input (hold Fn) with closed-notch / expanded speech UI
-- [x] Todo List & Inspiration widgets (Fn + T / Fn + I)
-- [ ] Bluetooth live activity
-- [ ] Extension system
-- [ ] Lock screen widgets
-- [ ] Customizable layouts
+Open `boringNotch.xcodeproj` in Xcode 26, select the **boringNotch** scheme and **My Mac**,
+and run. The project, target and module keep boring.notch's `boringNotch` names; the app is
+`Island.app` with bundle id `tiktok.code.island`.
 
----
+- `boringNotch/island/`: Island's tabs (Music, Todo, Today, Translate) and the git updater
+- `Packages/CodeIslandKit/`: CodeIsland's agent panel, hook bridge and session model, vendored as a local Swift package; local changes are marked `// island:`
 
-## Building from Source
+[ARCHITECTURE.md](ARCHITECTURE.md) describes the boring.notch side of the app (in Chinese).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for pull requests.
 
-**Prerequisites:**
-- macOS 14+
-- Xcode 16+
+## Credits and licenses
 
-```bash
-git clone https://github.com/TheBoredTeam/boring.notch.git
-cd boring.notch
-open boringNotch.xcodeproj
-# Then press Cmd+R to build and run
-```
+- [boring.notch](https://github.com/TheBoredTeam/boring.notch), the base app (GPL-3.0, see [LICENSE](LICENSE))
+- [CodeIsland](https://github.com/wxtsky/CodeIsland) by wxtsky, the agent panel (MIT, see [Packages/CodeIslandKit/LICENSE](Packages/CodeIslandKit/LICENSE))
+- [MediaRemoteAdapter](https://github.com/ungive/mediaremote-adapter), Now Playing on macOS 15.4 and later
 
-> **Contributors:** base feature/fix work on **`dev`** (`git checkout dev` before branching). Documentation-only PRs may target **`main`**. See [CONTRIBUTING.md](CONTRIBUTING.md).
-
----
-
-## Architecture
-
-Island 的代码组织遵循 **三层状态**：每块屏幕一个 **`BoringViewModel`**（开合、尺寸、拖放与单屏交互）、全局单例 **`BoringViewCoordinator`**（当前页 `NotchViews`、Sneak Peek / 扩展 HUD、首选显示器等），以及 **`Defaults` / `@AppStorage`** 持久化偏好。主 UI 由 **`AppDelegate`** 创建贴顶浮动窗口，**`ContentView` → `NotchLayout`** 按 `notchState` 与 `coordinator.currentView` 路由各业务页。
-
-更完整的技术说明（窗口与输入、Managers、扩展新功能的推荐顺序、references 索引）见：
-
-**[ARCHITECTURE.md](./ARCHITECTURE.md)**（中文，贡献者向）
-
-命令行构建、代码签名、公证、DMG、CI 工作流，以及 **Island 显示名与 `boringNotch` 工程命名** 的对照见：
-
-**[BUILD.md](./BUILD.md)**
-
----
-
-## Contributing
-
-We welcome contributions! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
-
-<a href="https://discord.gg/GvYcYpAKTu" target="_blank"><img src="https://iili.io/28m3GHv.png" alt="Join our Discord" style="height: 60px; width: 217px;" ></a>
-
----
-
-## Star History
-
-<a href="https://www.star-history.com/#TheBoredTeam/boring.notch&Timeline">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=TheBoredTeam/boring.notch&type=Timeline&theme=dark" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=TheBoredTeam/boring.notch&type=Timeline" />
-   <img alt="Star History" src="https://api.star-history.com/svg?repos=TheBoredTeam/boring.notch&type=Timeline" />
- </picture>
-</a>
-
----
-
-## Support
-
-<a href="https://www.ko-fi.com/alexander5015" target="_blank"><img src="https://github.com/user-attachments/assets//a76175ef-7e93-475a-8b67-4922ba5964c2" alt="Support us on Ko-fi" style="height: 70px; width: 346px;" ></a>
-
----
-
-## Acknowledgments
-
-- **[MediaRemoteAdapter](https://github.com/ungive/mediaremote-adapter)** — Now Playing support for macOS 15.4+
-- **[NotchDrop](https://github.com/Lakr233/NotchDrop)** — Inspiration for the Shelf feature
-- **Icon:** [@maxtron95](https://github.com/maxtron95)
-- **Website:** [@himanshhhhuv](https://github.com/himanshhhhuv)
-
-See [THIRD_PARTY_LICENSES](./THIRD_PARTY_LICENSES) for full license details.
-
----
-
-<p align="center">
-  <strong>Island</strong> — Your notch, reimagined.
-</p>
+Other third-party licenses are in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).

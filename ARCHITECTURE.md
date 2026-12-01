@@ -1,6 +1,6 @@
-# boring.notch / Island — 技术架构说明
+# Island — 技术架构说明（boring.notch 部分）
 
-本文档描述 **Island**（仓库名 `boring.notch`）的 macOS 端架构：状态分层、窗口与输入、模块边界，以及扩展功能时的推荐路径。面向需要改代码或做 Code Review 的贡献者。
+本文档描述 **Island** 中来自 boring.notch 的 macOS 端架构（CodeIsland 的 Agent 面板在 `Packages/CodeIslandKit`，不在本文范围）：状态分层、窗口与输入、模块边界，以及扩展功能时的推荐路径。面向需要改代码或做 Code Review 的贡献者。
 
 与实现细节相关的模块约定（动画、小组件、音乐、Liquid Glass 等）见 **`.cursor/skills/island-best-practice/references/`**；**以仓库源码为准**，本文随主分支更新。
 
@@ -12,7 +12,7 @@
 
 - **形态**：菜单栏常驻、屏幕顶部居中的 **无边框浮动面板**（非传统 document window），用 SwiftUI 绘制「刘海 / Dynamic Island」交互区。
 - **系统**：macOS 14+；主要面向带刘海的 MacBook；支持多显示器、锁屏显示、全屏时隐藏等策略。
-- **技术栈**：Swift 5 + **SwiftUI**（UI）+ **AppKit**（`NSWindow` / `NSPanel`、`NSHostingView`）、**Combine**、**Defaults**（持久化偏好）、**Sparkle**（更新）、**KeyboardShortcuts** 等。
+- **技术栈**：Swift 5 + **SwiftUI**（UI）+ **AppKit**（`NSWindow` / `NSPanel`、`NSHostingView`）、**Combine**、**Defaults**（持久化偏好）、**KeyboardShortcuts** 等。
 
 ---
 
@@ -84,7 +84,7 @@ flowchart TB
 
 ### 4.1 SwiftUI `App` 与菜单栏
 
-- `DynamicNotchApp`：提供 **MenuBarExtra**（星标菜单）、Sparkle 更新入口、打开独立 **Settings** 窗口等。
+- `DynamicNotchApp`：提供 **MenuBarExtra**（星标菜单）、打开独立 **Settings** 窗口等。
 - 刘海主 UI **不**走 `WindowGroup` 默认文档窗口，而是由 `AppDelegate` 手动创建。
 
 ### 4.2 `AppDelegate` 核心职责
@@ -226,8 +226,8 @@ ContentView
 | 文档 | 说明 |
 |------|------|
 | [README.md](./README.md) | 产品功能、安装与使用；内含架构导读与本文链接 |
-| [BUILD.md](./BUILD.md) | **构建与发布**：`xcodebuild`、签名与公证、DMG、Sparkle、GitHub Actions 工作流与密钥、**Island / boringNotch 命名对照** |
-| [CONTRIBUTING.md](./CONTRIBUTING.md) | 贡献流程；**代码 PR 以 `dev` 为基分支**，**仅文档改动可对 `main` 开 PR** |
+| [BUILD.md](./BUILD.md) | **构建与发布**：`xcodebuild`、ad-hoc 签名、发布包、GitHub Actions 工作流、**Island / boringNotch 命名对照** |
+| [CONTRIBUTING.md](./CONTRIBUTING.md) | 贡献流程；PR 以 **`master`** 为基分支 |
 | [SECURITY.md](./SECURITY.md) | 安全披露 |
 | `.cursor/skills/island-best-practice/SKILL.md` | 目录结构、状态分层、新功能 Checklist |
 | `.cursor/skills/island-best-practice/references/*.md` | 设计、动画、音乐、小组件、窗口与输入、Xcode 工程 |
@@ -239,25 +239,22 @@ ContentView
 ### 14.1 本地与发布构建
 
 - 日常调试：在 Xcode 中打开 **`boringNotch.xcodeproj`**，Scheme **`boringNotch`**，目标 **My Mac**。
-- 命令行、签名、公证、导出 DMG、Sparkle appcast、以及 **display name「island」与内部 `boringNotch` 模块/Bundle ID 为何并存** — 见 **[BUILD.md](./BUILD.md)**。
+- 命令行构建、ad-hoc 签名、发布包（DMG / zip），以及 **显示名 Island 与内部 `boringNotch` 工程/模块名为何并存** — 见 **[BUILD.md](./BUILD.md)**。
 
 ### 14.2 CI（GitHub Actions）
 
 | 工作流 | 触发 | 作用 |
 |--------|------|------|
-| **`cicd.yml`** | push / PR（全分支） | **Release** `build`（[mxcl/xcodebuild](https://github.com/mxcl/xcodebuild)，Scheme `boringNotch`） |
-| **`manual_build.yml`** | 手动 | 构建并产出 **DMG** 工件（不发布） |
-| **`release.yml`** | PR 评论 `/release x.y.z` 等 | 构建、公证、GitHub Release、Homebrew、Sparkle 等完整发布链（见 BUILD.md） |
-| **`static.yml`** | push 到 **`main`** / 手动 | 将仓库静态内容部署到 **GitHub Pages** |
-| **`update-version-dropdown.yml`** | tag / release / 手动 | 同步 Issue 表单里的**版本下拉选项**（最近 tag） |
+| **`ci.yml`** | PR、非 `master` 分支的 push、手动 | 检查脚本与 plist，构建 universal Release 发布包并上传 zip 工件 |
+| **`release.yml`** | push 到 **`master`**（每次合码）、手动 | 按提交计算下一个版本，构建发布包，打 `v<version>` tag 并发布 GitHub Release |
 
-- 更细的密钥、变量与发布步骤见 **BUILD.md §8**。
+- 版本规则与跳过发布的条件见 **BUILD.md → CI and releases**；两个工作流只用默认的 `GITHUB_TOKEN`，不需要密钥。
 - 当前工程 **未** 配置独立 XCTest 目标；若后续加入单元测试，建议在本文与 README「Building」中补充 `xcodebuild test` 约定。
 
 ### 14.3 与产品名的关系
 
 - 仓库与 README 常用 **Island** 指产品；`@main` 入口类型为 **`DynamicNotchApp`**（定义于 `boringNotch/boringNotchApp.swift`）。
-- Xcode 工程目录名、target、`.app` 包名、Swift 模块仍以 **`boringNotch`** 为主 — 详见 **BUILD.md §10**。
+- Xcode 工程目录名、target、Swift 模块仍以 **`boringNotch`** 为主，`.app` 包名为 `Island.app` — 详见 **BUILD.md → Naming**。
 
 ---
 
