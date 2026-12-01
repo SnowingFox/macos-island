@@ -56,17 +56,22 @@ public enum CodeIslandHost {
                 MainActor.assumeIsolated {
                     guard isPanelScrollView(note.object) else { return }
                     FrameTicker.shared.hold(for: 30)
+                    SessionListLiveScroll.isActive = true
                 }
             },
             center.addObserver(forName: NSScrollView.didEndLiveScrollNotification, object: nil, queue: .main) { note in
                 MainActor.assumeIsolated {
                     guard isPanelScrollView(note.object) else { return }
                     FrameTicker.shared.releaseHold()
+                    SessionListLiveScroll.isActive = false
                 }
             },
         ]
     }
 
+    /// island: the scrolled view comes in as the scroll view itself or its
+    /// clip/document view depending on the AppKit path; any descendant of the
+    /// panel's hosting view counts.
     private static func isPanelScrollView(_ object: Any?) -> Bool {
         guard let view = object as? NSView, let host = panelHostView else { return false }
         return view.isDescendant(of: host)

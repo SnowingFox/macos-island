@@ -3017,6 +3017,14 @@ enum SessionListMetrics {
     }
 }
 
+/// island: true while the user scrolls the session list (set from
+/// NSScrollView's live-scroll notifications in CodeIslandHost). Read inside
+/// hover handlers only, so flipping it re-renders nothing by itself.
+@MainActor
+enum SessionListLiveScroll {
+    static var isActive = false
+}
+
 private struct SessionListView: View {
     var appState: AppState
     /// When set, only show this session (auto-expand on completion)
@@ -4426,7 +4434,17 @@ private struct SessionCard: View {
         .offset(x: failureShakeOffset)
         .contentShape(Rectangle())
         .onTapGesture { handleSessionClick() }
-        .onHover { h in withAnimation(NotchAnimation.micro) { hovering = h } }
+        .onHover { h in
+            // island: cards sliding under a still pointer during a scroll
+            // would each flip their highlight (with an animation) on every
+            // scroll step. Ignore hover-in while scrolling; a card that was
+            // highlighted drops it without animating.
+            if SessionListLiveScroll.isActive {
+                if !h, hovering { hovering = false }
+                return
+            }
+            withAnimation(NotchAnimation.micro) { hovering = h }
+        }
         .onDisappear {
             jumpValidationTask?.cancel()
             jumpValidationTask = nil
