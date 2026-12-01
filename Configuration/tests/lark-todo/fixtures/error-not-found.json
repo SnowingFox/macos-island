@@ -1,0 +1,13 @@
+{
+  "ok": false,
+  "identity": "user",
+  "error": {
+    "type": "api",
+    "subtype": "not_found",
+    "code": 1470404,
+    "message": "The task with guid '00000000-0000-0000-0000-000000000000' cannot be found or has been deleted.",
+    "hint": "Please verify if the task, tasklist, or group ID is correct and has not been deleted.",
+    "log_id": "sample",
+    "troubleshooter": "https://open.feishu.cn/search"
+  }
+}

@@ -72,6 +72,52 @@ enum IslandHostTabsRender {
         .environment(\.colorScheme, .dark)
         write(rows, to: dir.appendingPathComponent("todo-rows.png"))
 
+        // Todo with Lark tasks (in memory only; lark-cli is never run).
+        let store = IslandTodoStore.shared
+        let larkSamples = [
+            IslandLarkTask(guid: "sample-1", summary: "Review the Q1 roadmap doc", completed: false,
+                           dueAt: now.addingTimeInterval(-86_400 * 2), createdAt: now,
+                           url: URL(string: "https://applink.larkoffice.com/client/todo/detail?guid=sample-1")),
+            IslandLarkTask(guid: "sample-2", summary: "Book the team offsite room", completed: false,
+                           dueAt: now, createdAt: now,
+                           url: URL(string: "https://applink.larkoffice.com/client/todo/detail?guid=sample-2")),
+            IslandLarkTask(guid: "sample-3", summary: "Send the weekly report", completed: true,
+                           dueAt: now.addingTimeInterval(86_400), createdAt: now, url: nil),
+        ]
+        let localSamples = [
+            item("Reply to the design review", due: now.addingTimeInterval(-86_400)),
+            item("Ship Island 0.1", due: now),
+        ]
+        let todoModels = localSamples.map {
+            IslandTodoRowModel(id: "local:\($0.id.uuidString)", source: .local, title: $0.text,
+                               done: $0.isCompleted, due: $0.dueDate, url: nil)
+        } + larkSamples.map(IslandTodoMerge.row)
+        // Local samples go through the store; TodoListManager.items would be saved.
+        store.renderLocalItems = localSamples
+        for (name, tasks) in [("connected", larkSamples), ("disconnected", []), ("error", larkSamples)] {
+            store.applyRenderSample(name, tasks: tasks)
+            write(CodeIslandHost.previewPanel(selecting: "todo"),
+                  to: dir.appendingPathComponent("tab-todo-lark-\(name).png"))
+        }
+        // Scroll views render blank offscreen: the merged rows on their own.
+        store.applyRenderSample("connected", tasks: larkSamples)
+        let merged = VStack(alignment: .leading, spacing: 4) {
+            ForEach(IslandTodoMerge.sections(todoModels, now: now)) { section in
+                IslandSectionHeader("\(section.title) (\(section.rows.count))")
+                ForEach(section.rows) { row in
+                    IslandMergedTodoRow(row: row, overdue: section.isOverdue)
+                }
+            }
+        }
+        .padding(10)
+        .frame(width: 568)
+        .background(Color.black)
+        .environment(\.colorScheme, .dark)
+        write(merged, to: dir.appendingPathComponent("todo-lark-rows.png"))
+        write(IslandLarkIcon(cell: 8).padding(8).background(Color.black),
+              to: dir.appendingPathComponent("lark-icon-8x.png"))
+        store.renderLocalItems = nil
+
         // Collapsed accessory, left and right wings around a notch gap.
         let bar = HStack(spacing: 0) {
             IslandNowPlayingArt().padding(.leading, 6)
