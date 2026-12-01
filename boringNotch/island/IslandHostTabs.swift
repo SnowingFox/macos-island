@@ -9,6 +9,8 @@
 import AppKit
 import CodeIsland
 import Combine
+import Defaults
+import KeyboardShortcuts
 import SwiftUI
 
 @MainActor
@@ -25,13 +27,27 @@ enum IslandHostTabs {
             IslandHostTab(id: "today", title: "Today", systemImage: "calendar") {
                 AnyView(IslandTodayTab())
             },
+            IslandHostTab(id: IslandTranslator.tabID, title: "Translate", systemImage: "character.bubble") {
+                AnyView(IslandTranslateTab())
+            },
         ]
         let state = CodeIslandHost.state
         state.shouldHoldOpen = { IslandHostFocus.shared.isEditing }
         state.accessoryLeading = { AnyView(IslandNowPlayingArt()) }
         state.accessoryTrailing = { AnyView(IslandNowPlayingIndicator()) }
         IslandNowPlaying.shared.start()
+        // A disabled translation must not keep the hotkey (⌘T by default)
+        // registered: it would still be taken from every other app.
+        translateToggle = Defaults.publisher(.enableTranslation, options: [.initial])
+            .map(\.newValue)
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { enabled in
+                if enabled { KeyboardShortcuts.enable(.translateSelection) } else { KeyboardShortcuts.disable(.translateSelection) }
+            }
     }
+
+    private static var translateToggle: AnyCancellable?
 }
 
 /// Whether a text field in a host tab has focus; keeps the panel open.

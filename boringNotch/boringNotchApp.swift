@@ -428,6 +428,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self = self else { return }
                 guard Defaults[.enableTranslation] else { return }
 
+                // island: the Translate tab in CodeIsland's panel.
+                if Self.usesCodeIslandPanel {
+                    await IslandTranslator.shared.translateSelection()
+                    return
+                }
+
                 await TranslationManager.shared.captureAndTranslate()
 
                 var viewModel = self.vm

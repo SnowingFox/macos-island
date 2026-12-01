@@ -36,6 +36,29 @@ public final class IslandHostState: ObservableObject {
 extension CodeIslandHost {
     /// Shared host state. Configure it before `start()`.
     public static let state = IslandHostState()
+
+    /// island: expands the panel on a host tab, the way the toggle shortcut
+    /// opens it (e.g. "Translate selection"). An approval or question card on
+    /// screen keeps priority; the tab is selected for when it is answered.
+    /// The panel isn't made key: keystrokes stay with the frontmost app until
+    /// the user clicks into the island.
+    public static func show(tab id: String) {
+        state.selectedTabId = id
+        guard let delegate = AppDelegate.current else { return }
+        let appState = delegate.appState
+        switch appState.surface {
+        case .approvalCard, .questionCard:
+            break
+        case .sessionList:
+            break
+        case .collapsed, .completionCard:
+            withAnimation(NotchAnimation.open) {
+                appState.cancelCompletionQueue()
+                appState.surface = .sessionList
+            }
+        }
+        delegate.panelController?.bringIslandIntoSight()
+    }
 }
 
 // MARK: - Tab strip (expanded panel, below the header)
