@@ -9,6 +9,7 @@ import Combine
 import Defaults
 import SwiftUI
 
+@MainActor
 class BoringViewModel: NSObject, ObservableObject {
     private let coordinator = BoringViewCoordinator.shared
     private let detector = FullscreenMediaDetector.shared
@@ -41,9 +42,7 @@ class BoringViewModel: NSObject, ObservableObject {
     @Published var isCameraExpanded: Bool = false
     @Published var isRequestingAuthorization: Bool = false
     
-    deinit {
-        destroy()
-    }
+    // No deinit needed: AnyCancellable cancels itself when `cancellables` is released.
 
     func destroy() {
         cancellables.forEach { $0.cancel() }

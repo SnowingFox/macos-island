@@ -2,6 +2,7 @@ import AVFAudio
 import AVFoundation
 import Cocoa
 import Speech
+import SwiftUI
 
 @MainActor
 final class SpeechManager: NSObject, ObservableObject {
