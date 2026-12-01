@@ -37,6 +37,21 @@ enum IslandHostTabsRender {
         write(CodeIslandHost.previewPanel(selecting: "today"), to: dir.appendingPathComponent("tab-today.png"))
         write(CodeIslandHost.previewPanel(selecting: "agents"), to: dir.appendingPathComponent("tab-strip-agents.png"))
 
+        // Translate tab states (in memory only).
+        let translator = IslandTranslator.shared
+        for sample in ["empty", "loading", "result", "error", "accessibility"] {
+            translator.applyRenderSample(sample)
+            write(CodeIslandHost.previewPanel(selecting: IslandTranslator.tabID),
+                  to: dir.appendingPathComponent("tab-translate-\(sample).png"))
+        }
+        // Scroll views render blank offscreen: the result cards on their own.
+        translator.applyRenderSample("result")
+        write(IslandTranslateResults().padding(10).frame(width: 580).background(Color.black)
+                .environment(\.colorScheme, .dark),
+              to: dir.appendingPathComponent("translate-results.png"))
+        translator.needsAccessibility = false
+        translator.clear()
+
         // Sample todo rows (not saved).
         let now = Date()
         func item(_ text: String, done: Bool = false, due: Date) -> TodoItem {
