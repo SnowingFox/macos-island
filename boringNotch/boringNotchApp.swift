@@ -6,6 +6,7 @@
 //
 
 import AVFoundation
+import CodeIsland
 import Combine
 import Defaults
 import KeyboardShortcuts
@@ -21,8 +22,11 @@ struct DynamicNotchApp: App {
     let updaterController: SPUStandardUpdaterController
 
     init() {
+        // Not started: the inherited feed was boring.notch's, which would
+        // replace Island with upstream builds. Re-enable once Island has its
+        // own appcast (SUFeedURL) and EdDSA key.
         updaterController = SPUStandardUpdaterController(
-            startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+            startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
 
         // Initialize the settings window controller with the updater controller
         SettingsWindowController.shared.setUpdaterController(updaterController)
@@ -34,7 +38,7 @@ struct DynamicNotchApp: App {
                 SettingsWindowController.shared.showWindow()
             }
             .keyboardShortcut(KeyEquivalent(","), modifiers: .command)
-            CheckForUpdatesView(updater: updaterController.updater)
+            IslandUpdateMenuItem()
             Divider()
             Button("Restart island") {
                 ApplicationRelauncher.restart()
@@ -47,6 +51,7 @@ struct DynamicNotchApp: App {
     }
 }
 
+@MainActor
 class AppDelegate: NSObject, NSApplicationDelegate {
     var statusItem: NSStatusItem?
     var windows: [String: NSWindow] = [:] // UUID -> NSWindow
@@ -66,11 +71,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var windowScreenDidChangeObserver: Any?
     private var dragDetectors: [String: DragDetector] = [:] // UUID -> DragDetector
 
+    /// CodeIsland's notch panel replaces boringNotch's own notch windows. The
+    /// old window code stays behind this flag until its tabs move into the panel.
+    static let usesCodeIslandPanel = true
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         return false
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if Self.usesCodeIslandPanel {
+            CodeIslandHost.stop()
+        }
         NotificationCenter.default.removeObserver(self)
         if let observer = screenLockedObserver {
             DistributedNotificationCenter.default().removeObserver(observer)
@@ -174,7 +186,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func setupDragDetectors() {
         cleanupDragDetectors()
 
-        guard Defaults[.expandedDragDetection] else { return }
+        guard !Self.usesCodeIslandPanel, Defaults[.expandedDragDetection] else { return }
 
         if Defaults[.showOnAllDisplays] {
             for screen in NSScreen.screens {
@@ -279,6 +291,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // island: `--render-host-tabs <dir>` renders the host tabs to PNGs and exits.
+        IslandHostTabsRender.runIfRequested()
 
         NotificationCenter.default.addObserver(
             self,
@@ -414,6 +428,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self = self else { return }
                 guard Defaults[.enableTranslation] else { return }
 
+                // island: the Translate tab in CodeIsland's panel.
+                if Self.usesCodeIslandPanel {
+                    await IslandTranslator.shared.translateSelection()
+                    return
+                }
+
                 await TranslationManager.shared.captureAndTranslate()
 
                 var viewModel = self.vm
@@ -522,9 +542,25 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             MarketManager.shared.startMonitoring()
         }
 
-        BluetoothManager.shared.startMonitoring()
+        if Self.usesCodeIslandPanel {
+            // CodeIsland's PanelWindowController owns the notch window now.
+            // Started before Bluetooth: IOBluetooth's first call blocks the main
+            // thread until the Bluetooth permission prompt is answered.
+            // island: Island's music / todo / today tabs, before the panel exists.
+            IslandHostTabs.install()
+            // island: git-based updates (./island update) and launch-at-login requests.
+            IslandUpdater.shared.start()
+            CodeIslandHost.start()
+            DispatchQueue.main.async {
+                BluetoothManager.shared.startMonitoring()
+            }
+        } else {
+            BluetoothManager.shared.startMonitoring()
+        }
 
-        if !Defaults[.showOnAllDisplays] {
+        if Self.usesCodeIslandPanel {
+            // Notch window already handled above.
+        } else if !Defaults[.showOnAllDisplays] {
             let viewModel = self.vm
             let window = createBoringNotchWindow(
                 for: NSScreen.main ?? NSScreen.screens.first!, with: viewModel)
@@ -589,6 +625,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func adjustWindowPosition(changeAlpha: Bool = false) {
+        guard !Self.usesCodeIslandPanel else { return }
         if Defaults[.showOnAllDisplays] {
             let currentScreenUUIDs = Set(NSScreen.screens.compactMap { $0.displayUUID })
 

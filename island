@@ -1,0 +1,376 @@
+#!/bin/bash
+# Island from its git clone: the app is built from this checkout and updated
+# by fast-forwarding the tracked branch.
+#
+#   ./island setup            build, install to ~/Applications, launch at login, open
+#   ./island update           fast-forward, rebuild, swap the app, relaunch
+#   ./island check            show commits waiting on the remote, grouped by scope
+#   ./island doctor           check the clone, Xcode, the installed app and the hook socket
+#   ./island autostart on|off launch at login
+#   ./island uninstall        remove the app and its login item
+#
+# Environment (mostly for testing):
+#   ISLAND_INSTALL_DIR   where Island.app goes (default ~/Applications)
+#   ISLAND_STATE_DIR     update state (default ~/Library/Application Support/Island)
+#   ISLAND_NO_LAUNCH=1   don't quit or launch the app; only build and install
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")" && pwd -P)
+GIT=/usr/bin/git
+XCODEBUILD=/usr/bin/xcodebuild
+PLISTBUDDY=/usr/libexec/PlistBuddy
+BUNDLE_ID=tiktok.code.island
+INSTALL_DIR=${ISLAND_INSTALL_DIR:-$HOME/Applications}
+STATE_DIR=${ISLAND_STATE_DIR:-$HOME/Library/Application Support/Island}
+LOG_DIR=$HOME/Library/Logs/Island
+STATE="$STATE_DIR/update.json"
+LOCK="$STATE_DIR/update.lock"
+DERIVED="$root/build/DerivedData-install"
+BUILT_APP="$DERIVED/Build/Products/Release/Island.app"
+APP="$INSTALL_DIR/Island.app"
+PREV_APP="$INSTALL_DIR/.Island.prev.app"
+NEW_APP="$INSTALL_DIR/.Island.new.app"
+BUILD_LOG="$LOG_DIR/build.log"
+HISTORY_ENTRIES=20
+HISTORY_DAYS=30
+
+mkdir -p "$STATE_DIR" "$LOG_DIR"
+
+say() { printf '%s\n' "$*"; }
+warn() { printf 'island: %s\n' "$*" >&2; }
+die() { warn "$*"; exit 1; }
+git_() { "$GIT" -C "$root" "$@"; }
+
+# ── JSON state (osascript JavaScript: always present, no dependencies) ──────
+# state_get <key>            prints a top-level value ("" when missing)
+# state_set <key> <value>    sets a top-level string value
+# state_record <json>        appends a history entry, trimmed to 20 entries / 30 days
+state_js() {
+  /usr/bin/osascript -l JavaScript - "$STATE" "$@" <<'JS'
+ObjC.import('Foundation');
+function run(argv) {
+  const [path, op, a, b] = argv;
+  const fm = $.NSFileManager.defaultManager;
+  let state = {};
+  if (fm.fileExistsAtPath(path)) {
+    const text = $.NSString.stringWithContentsOfFileEncodingError(path, $.NSUTF8StringEncoding, null);
+    try { state = JSON.parse(ObjC.unwrap(text)) || {}; } catch (e) { state = {}; }
+  }
+  const save = () => {
+    const tmp = path + '.tmp';
+    $(JSON.stringify(state, null, 2) + '\n').writeToFileAtomicallyEncodingError(tmp, true, $.NSUTF8StringEncoding, null);
+    fm.removeItemAtPathError(path, null);
+    fm.moveItemAtPathToPathError(tmp, path, null);
+  };
+  if (op === 'get') { const v = state[a]; return v === undefined || v === null ? '' : (typeof v === 'object' ? JSON.stringify(v) : String(v)); }
+  if (op === 'set') { state[a] = b; save(); return ''; }
+  if (op === 'record') {
+    const entry = JSON.parse(a);
+    const cutoff = Date.now() - Number(argv[4] || 30) * 86400000;
+    const keep = Number(argv[5] || 20);
+    state.history = [entry].concat(state.history || [])
+      .filter(e => Date.parse(e.at) >= cutoff).slice(0, keep);
+    save(); return '';
+  }
+  return '';
+}
+JS
+}
+state_get() { state_js get "$1"; }
+state_set() { state_js set "$1" "$2" >/dev/null; }
+state_record() { state_js record "$1" "" "$HISTORY_DAYS" "$HISTORY_ENTRIES" >/dev/null; }
+now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+json_str() { /usr/bin/osascript -l JavaScript -e 'function run(a){return JSON.stringify(a[0])}' "$1"; }
+
+# ── Lock: a file holding the owner's pid; one left by a dead process is taken over ──
+take_lock() {
+  if [ -f "$LOCK" ]; then
+    local owner; owner=$(cat "$LOCK" 2>/dev/null || true)
+    if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then
+      die "another update is running (pid $owner); see $LOCK"
+    fi
+    rm -f "$LOCK"
+  fi
+  echo $$ > "$LOCK"
+  trap 'rm -f "$LOCK"' EXIT
+}
+
+# ── Branch / repo helpers ──────────────────────────────────────────────────
+current_branch() { git_ symbolic-ref --quiet --short HEAD 2>/dev/null || true; }
+tracked_branch() {
+  local b; b=$(state_get branch)
+  [ -n "$b" ] && { echo "$b"; return; }
+  current_branch
+}
+installed_commit() {
+  [ -d "$APP" ] || return 0
+  "$PLISTBUDDY" -c 'Print :IslandCommit' "$APP/Contents/Info.plist" 2>/dev/null || true
+}
+dirty_tracked() { git_ status --porcelain --untracked-files=no; }
+
+# Fetches <branch> from origin and prints the ref to update to: origin/<branch>,
+# or HEAD when origin doesn't have the branch (local-only: rebuilds local commits).
+fetch_target() {
+  local branch=$1
+  if git_ ls-remote --exit-code --quiet origin "refs/heads/$branch" >/dev/null 2>&1; then
+    git_ fetch --quiet origin "$branch" || die "git fetch origin $branch failed"
+    echo "origin/$branch"
+  else
+    local rc=$?
+    [ "$rc" -eq 2 ] || die "couldn't reach origin (git ls-remote exit $rc)"
+    warn "origin has no branch '$branch' (push it: git push -u origin $branch); using local commits only"
+    echo HEAD
+  fi
+}
+
+warn_location() {
+  case "$root" in
+    "$HOME/Desktop"*|"$HOME/Documents"*|"$HOME/Downloads"*)
+      warn "this clone is under a folder macOS privacy protection covers ($root)."
+      warn "Builds and the app's update checks may be blocked there; clone somewhere like ~/dev." ;;
+  esac
+}
+
+# ── Build / install / app control ──────────────────────────────────────────
+build() {
+  say "Building Island (Release)… log: $BUILD_LOG"
+  if ! "$XCODEBUILD" build \
+      -project "$root/boringNotch.xcodeproj" -scheme boringNotch \
+      -configuration Release -destination 'platform=macOS' \
+      -derivedDataPath "$DERIVED" \
+      CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+      PROVISIONING_PROFILE_SPECIFIER= ENABLE_HARDENED_RUNTIME=NO \
+      > "$BUILD_LOG" 2>&1; then
+    grep -E 'error:' "$BUILD_LOG" | sort -u | head -10 >&2 || true
+    return 1
+  fi
+  [ -d "$BUILT_APP" ] || { warn "build succeeded but $BUILT_APP is missing"; return 1; }
+  local built; built=$("$PLISTBUDDY" -c 'Print :IslandCommit' "$BUILT_APP/Contents/Info.plist" 2>/dev/null || true)
+  if [ "$built" != "$(git_ rev-parse HEAD)" ]; then
+    warn "the built app's IslandCommit (${built:-missing}) isn't HEAD; the build info phase didn't run last"
+    return 1
+  fi
+}
+
+# The running Island launched from $APP, by pid (other Island builds are left alone).
+installed_pids() { /usr/bin/pgrep -f "^$APP/Contents/MacOS/Island" 2>/dev/null || true; }
+
+quit_installed() {
+  local pids; pids=$(installed_pids)
+  [ -z "$pids" ] && return 0
+  say "Quitting Island…"
+  for pid in $pids; do
+    /usr/bin/osascript -l JavaScript -e "ObjC.import('AppKit'); var a = \$.NSRunningApplication.runningApplicationWithProcessIdentifier($pid); if (a && !a.isNil()) a.terminate;" >/dev/null 2>&1 || true
+  done
+  for _ in $(seq 1 20); do
+    [ -z "$(installed_pids)" ] && return 0
+    sleep 0.5
+  done
+  for pid in $(installed_pids); do kill -KILL "$pid" 2>/dev/null || true; done
+  sleep 0.5
+}
+
+install_app() {
+  mkdir -p "$INSTALL_DIR"
+  rm -rf "$NEW_APP"
+  /usr/bin/ditto "$BUILT_APP" "$NEW_APP"
+  if [ -d "$APP" ]; then
+    rm -rf "$PREV_APP"
+    mv "$APP" "$PREV_APP"
+  fi
+  mv "$NEW_APP" "$APP"
+  say "Installed $APP"
+}
+
+launch() {
+  [ "${ISLAND_NO_LAUNCH:-}" = 1 ] && { say "ISLAND_NO_LAUNCH=1: not launching."; return 0; }
+  /usr/bin/open "$APP"
+}
+
+# Island applies launch-at-login itself (SMAppService through LaunchAtLogin):
+# it reads this request at launch, and a running Island takes it at once.
+request_autostart() {
+  /usr/bin/defaults write "$BUNDLE_ID" IslandAutostartRequest -string "$1"
+  /usr/bin/osascript -l JavaScript -e "ObjC.import('Foundation'); \$.NSDistributedNotificationCenter.defaultCenter.postNotificationNameObjectUserInfoDeliverImmediately('island.autostart', '$1', \$(), true);" >/dev/null 2>&1 || true
+}
+
+# ── Commands ───────────────────────────────────────────────────────────────
+cmd_setup() {
+  warn_location
+  local branch; branch=$(current_branch)
+  [ -n "$branch" ] || die "HEAD is detached; check out the branch Island should follow first"
+  state_set branch "$branch"
+  state_set source "$root"
+  take_lock
+  build || die "build failed; see $BUILD_LOG"
+  [ "${ISLAND_NO_LAUNCH:-}" = 1 ] || quit_installed
+  install_app
+  state_set base "$(git_ rev-parse HEAD)"
+  state_record "{\"at\":\"$(now_iso)\",\"kind\":\"setup\",\"ok\":true,\"branch\":$(json_str "$branch"),\"to\":\"$(git_ rev-parse --short HEAD)\"}"
+  if [ "${ISLAND_NO_LAUNCH:-}" != 1 ]; then
+    request_autostart on
+    launch
+  fi
+  say "Island follows '$branch' from $root. Update with ./island update (or from Island's settings)."
+}
+
+# Prints the incoming commits HEAD..origin/<branch>, grouped by conventional-commit scope.
+print_incoming() {
+  local range=$1
+  local lines; lines=$(git_ log --reverse --format='%h%x09%s' "$range")
+  [ -z "$lines" ] && return 0
+  printf '%s\n' "$lines" | awk -F'\t' '
+    {
+      subj = $2; scope = "other"
+      if (match(subj, /^[a-z]+\(([^)]+)\)!?:/)) { s = substr(subj, RSTART, RLENGTH); sub(/^[a-z]+\(/, "", s); sub(/\)!?:$/, "", s); scope = s }
+      else if (match(subj, /^[a-z]+!?:/)) { scope = substr(subj, RSTART, RLENGTH); sub(/!?:$/, "", scope) }
+      if (!(scope in seen)) { seen[scope] = 1; order[++n] = scope }
+      items[scope] = items[scope] "  " $1 "  " subj "\n"
+    }
+    END { for (i = 1; i <= n; i++) { printf "%s\n%s", order[i], items[order[i]] } }'
+}
+
+cmd_check() {
+  local branch; branch=$(tracked_branch)
+  [ -n "$branch" ] || die "no tracked branch (detached HEAD); run ./island setup on a branch"
+  local ref
+  if [ "${1:-}" = "--no-fetch" ]; then
+    ref="origin/$branch"; git_ rev-parse --verify --quiet "$ref" >/dev/null || ref=HEAD
+  else
+    ref=$(fetch_target "$branch")
+  fi
+  state_set lastCheck "$(now_iso)"
+  local head target incoming installed
+  head=$(git_ rev-parse HEAD)
+  target=$(git_ rev-parse "$ref")
+  incoming=$(git_ rev-list --count "HEAD..$ref")
+  installed=$(installed_commit)
+  say "Branch: $branch   HEAD: $(git_ rev-parse --short HEAD)   $ref: $(git_ rev-parse --short "$target")"
+  if [ -n "$installed" ]; then
+    say "Installed: ${installed:0:9}$( [ "$installed" = "$head" ] && echo ' (matches HEAD)' || echo ' (differs from HEAD)')"
+  elif [ -d "$APP" ]; then
+    say "Installed: $APP has no build info (built before ./island existed); ./island update --force"
+  else
+    say "Installed: none at $APP"
+  fi
+  if [ "$(git_ rev-list --count "$ref..HEAD")" -gt 0 ] && [ "$incoming" -gt 0 ]; then
+    say "HEAD and $ref have diverged; ./island update only fast-forwards."
+  fi
+  if [ "$incoming" -eq 0 ]; then
+    say "Up to date with $ref."
+  else
+    say "$incoming new commit(s) on $ref:"
+    print_incoming "HEAD..$ref"
+  fi
+  if [ -n "$installed" ] && [ "$installed" != "$head" ] && git_ cat-file -e "$installed^{commit}" 2>/dev/null; then
+    local local_new; local_new=$(git_ rev-list --count "$installed..HEAD")
+    if [ "$local_new" -gt 0 ]; then
+      say "$local_new local commit(s) not in the installed Island:"
+      print_incoming "$installed..HEAD"
+    fi
+  fi
+  local blocked; blocked=$(dirty_tracked)
+  [ -n "$blocked" ] && say "Update blocked: tracked files have local changes (git status)."
+  return 0
+}
+
+cmd_update() {
+  local branch; branch=$(tracked_branch)
+  [ -n "$branch" ] || die "no tracked branch; run ./island setup on a branch"
+  [ "$(current_branch)" = "$branch" ] || die "checked out '$(current_branch)', but Island follows '$branch'; switch back first"
+  [ -z "$(dirty_tracked)" ] || die "tracked files have local changes; commit or stash them first (git status)"
+  take_lock
+  local ref; ref=$(fetch_target "$branch")
+  state_set lastCheck "$(now_iso)"
+  local prev target installed
+  prev=$(git_ rev-parse HEAD)
+  target=$(git_ rev-parse "$ref")
+  installed=$(installed_commit)
+  if [ "$prev" = "$target" ] && [ "$installed" = "$prev" ] && [ "${1:-}" != "--force" ]; then
+    say "Already up to date ($(git_ rev-parse --short HEAD))."
+    return 0
+  fi
+  if [ "$prev" != "$target" ]; then
+    git_ merge-base --is-ancestor "$prev" "$target" || die "$ref is not a fast-forward of HEAD; resolve it by hand"
+    say "Fast-forwarding $branch $(git_ rev-parse --short "$prev")..$(git_ rev-parse --short "$target")"
+    print_incoming "$prev..$target"
+    git_ merge --ff-only --quiet "$target"
+  fi
+  if ! build; then
+    if [ "$prev" != "$(git_ rev-parse HEAD)" ]; then
+      warn "build failed; moving $branch back to $(git_ rev-parse --short "$prev")"
+      git_ reset --keep "$prev"
+    fi
+    state_record "{\"at\":\"$(now_iso)\",\"kind\":\"update\",\"ok\":false,\"branch\":$(json_str "$branch"),\"from\":\"$(git_ rev-parse --short "$prev")\",\"to\":\"$(git_ rev-parse --short "$target")\",\"error\":\"build failed\"}"
+    die "build failed; the installed Island was left alone. See $BUILD_LOG"
+  fi
+  [ "${ISLAND_NO_LAUNCH:-}" = 1 ] || quit_installed
+  install_app
+  state_set base "$(git_ rev-parse HEAD)"
+  local count; count=$(git_ rev-list --count "$prev..HEAD")
+  state_record "{\"at\":\"$(now_iso)\",\"kind\":\"update\",\"ok\":true,\"branch\":$(json_str "$branch"),\"from\":\"$(git_ rev-parse --short "$prev")\",\"to\":\"$(git_ rev-parse --short HEAD)\",\"commits\":$count}"
+  launch
+  say "Updated to $(git_ rev-parse --short HEAD) ($count commit(s))."
+}
+
+cmd_doctor() {
+  local bad=0
+  ok() { printf '  ok    %s\n' "$*"; }
+  no() { printf '  FAIL  %s\n        fix: %s\n' "$1" "$2"; bad=1; }
+  say "Island doctor ($root)"
+  if git_ rev-parse --is-inside-work-tree >/dev/null 2>&1; then ok "git clone at $root"; else no "not a git clone" "clone https://github.com/SnowingFox/macos-island and run ./island setup"; fi
+  case "$root" in "$HOME/Desktop"*|"$HOME/Documents"*|"$HOME/Downloads"*) no "clone under a privacy-protected folder" "move the clone to e.g. ~/dev";; *) ok "clone location";; esac
+  local branch cur; branch=$(tracked_branch); cur=$(current_branch)
+  if [ -z "$cur" ]; then no "HEAD is detached" "git switch $branch"
+  elif [ "$cur" != "$branch" ]; then no "checked out '$cur', Island follows '$branch'" "git switch $branch (or ./island setup to follow '$cur')"
+  else ok "on tracked branch '$branch'"; fi
+  if git_ ls-remote --exit-code --quiet origin "refs/heads/$branch" >/dev/null 2>&1; then ok "origin has '$branch'"
+  else no "origin has no branch '$branch' (updates only rebuild local commits)" "git push -u origin $branch"; fi
+  [ -z "$(dirty_tracked)" ] && ok "no local changes to tracked files" || no "tracked files have local changes (updates refuse)" "commit or stash them"
+  if [ -x "$XCODEBUILD" ] && "$XCODEBUILD" -version >/dev/null 2>&1; then ok "$("$XCODEBUILD" -version | head -1)"; else no "Xcode not available" "install Xcode and run: sudo xcode-select -s /Applications/Xcode.app"; fi
+  mkdir -p "$root/build" 2>/dev/null && [ -w "$root/build" ] && ok "build folder writable" || no "build folder not writable" "check permissions of $root/build"
+  local inst head; inst=$(installed_commit); head=$(git_ rev-parse HEAD 2>/dev/null || true)
+  if [ ! -d "$APP" ]; then no "Island not installed at $APP" "./island setup"
+  elif [ -z "$inst" ]; then no "installed Island has no build info" "./island update --force"
+  elif [ "$inst" != "$head" ]; then no "installed Island is ${inst:0:9}, HEAD is ${head:0:9}" "./island update --force"
+  else ok "installed Island matches HEAD (${inst:0:9})"; fi
+  if [ -n "$(installed_pids)" ]; then ok "Island is running"; else no "Island is not running" "open \"$APP\""; fi
+  local login; login=$(/usr/bin/defaults read "$BUNDLE_ID" IslandLoginItemEnabled 2>/dev/null || true)
+  case "$login" in 1) ok "launches at login";; 0) no "does not launch at login" "./island autostart on";; *) no "login item state unknown (Island hasn't reported it yet)" "open Island once, or ./island autostart on";; esac
+  local sock="/tmp/codeisland-$(id -u).sock"
+  if [ -S "$sock" ]; then ok "hook socket $sock"; else no "hook socket $sock missing (agent hooks get no island)" "open Island; check Island Settings → Hooks"; fi
+  [ -f "$HOME/.codeisland/codeisland-bridge" ] && ok "hook bridge ~/.codeisland/codeisland-bridge" || no "hook bridge missing" "open Island; it installs the bridge at launch"
+  return $bad
+}
+
+cmd_autostart() {
+  case "${1:-}" in
+    on|off) request_autostart "$1"; say "Launch at login: $1 (Island applies it at once if running, else at next launch).";;
+    *) die "usage: ./island autostart on|off";;
+  esac
+}
+
+cmd_uninstall() {
+  request_autostart off
+  sleep 1
+  ISLAND_NO_LAUNCH= quit_installed
+  rm -rf "$APP" "$PREV_APP" "$NEW_APP"
+  say "Removed $APP."
+  cat <<'EOF'
+Agent hooks were left in place. To remove them, open Island before uninstalling and use
+Settings → Hooks → Uninstall, or remove the entries that run ~/.codeisland/codeisland-bridge
+(or codeisland-hook.sh) from ~/.claude/settings.json, ~/.codex/hooks.json,
+~/.cursor/hooks.json and ~/.gemini/settings.json, then delete ~/.codeisland.
+EOF
+}
+
+case "${1:-}" in
+  setup) shift; cmd_setup "$@";;
+  update) shift; cmd_update "$@";;
+  check) shift; cmd_check "$@";;
+  doctor) shift; cmd_doctor "$@";;
+  autostart) shift; cmd_autostart "$@";;
+  uninstall) shift; cmd_uninstall "$@";;
+  ""|-h|--help|help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//';;
+  *) die "unknown command '$1' (try ./island help)";;
+esac

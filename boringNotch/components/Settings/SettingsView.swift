@@ -51,12 +51,18 @@ struct SettingsView: View {
                 NavigationLink(value: "Shelf") {
                     Label("Shelf", systemImage: "books.vertical")
                 }
+                NavigationLink(value: "Translate") {
+                    Label("Translate", systemImage: "character.bubble")
+                }
                 NavigationLink(value: "Shortcuts") {
                     Label("Shortcuts", systemImage: "keyboard")
                 }
                 // NavigationLink(value: "Extensions") {
                 //     Label("Extensions", systemImage: "puzzlepiece.extension")
                 // }
+                NavigationLink(value: "Updates") {
+                    Label("Updates", systemImage: "arrow.triangle.2.circlepath")
+                }
                 NavigationLink(value: "Advanced") {
                     Label("Advanced", systemImage: "gearshape.2")
                 }
@@ -85,10 +91,14 @@ struct SettingsView: View {
                     Charge()
                 case "Shelf":
                     Shelf()
+                case "Translate":
+                    IslandTranslateSettings()
                 case "Shortcuts":
                     Shortcuts()
                 case "Extensions":
                     GeneralSettings()
+                case "Updates":
+                    IslandUpdateSettings()
                 case "Advanced":
                     Advanced()
                 case "About":
@@ -108,6 +118,10 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationSplitViewStyle(.balanced)
+        // island: lets the menu bar open a given pane (e.g. Updates).
+        .onReceive(NotificationCenter.default.publisher(for: .islandOpenSettingsTab)) { note in
+            if let tab = note.object as? String { selectedTab = tab }
+        }
         .toolbar(removing: .sidebarToggle)
         .toolbar {
             ToolbarItem(placement: .principal) {
@@ -865,7 +879,18 @@ struct About: View {
                     Text("Version info")
                 }
 
-                UpdaterSettingsView(updater: updaterController.updater)
+                Section {
+                    HStack {
+                        Text("Commit")
+                        Spacer()
+                        Text(IslandBuildInfo.current.shortCommit).foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Updates")
+                } footer: {
+                    Text("Island updates from its git clone. See Settings → Updates.")
+                        .foregroundStyle(.secondary)
+                }
 
                 HStack(spacing: 30) {
                     Spacer(minLength: 0)
@@ -903,7 +928,10 @@ struct About: View {
             //                openWindow(id: "onboarding")
             //            }
             //            .controlSize(.extraLarge)
-            CheckForUpdatesView(updater: updaterController.updater)
+            Button("Check for Updates…") {
+                IslandUpdater.shared.check()
+                NotificationCenter.default.post(name: .islandOpenSettingsTab, object: "Updates")
+            }
         }
         .navigationTitle("About")
     }
@@ -1736,6 +1764,13 @@ struct Shortcuts: View {
             }
             Section {
                 KeyboardShortcuts.Recorder("Toggle Notch Open:", name: .toggleNotchOpen)
+            }
+            Section {
+                KeyboardShortcuts.Recorder("Translate Selection:", name: .translateSelection)
+            } footer: {
+                Text("More options in Translate.")
+                    .foregroundStyle(.secondary)
+                    .font(.caption)
             }
         }
         .accentColor(.effectiveAccent)
