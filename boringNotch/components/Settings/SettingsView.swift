@@ -54,6 +54,9 @@ struct SettingsView: View {
                 NavigationLink(value: "Translate") {
                     Label("Translate", systemImage: "character.bubble")
                 }
+                NavigationLink(value: "Todo") {
+                    Label("Todo", systemImage: "checklist")
+                }
                 NavigationLink(value: "Shortcuts") {
                     Label("Shortcuts", systemImage: "keyboard")
                 }
@@ -93,6 +96,8 @@ struct SettingsView: View {
                     Shelf()
                 case "Translate":
                     IslandTranslateSettings()
+                case "Todo":
+                    IslandTodoSettings()
                 case "Shortcuts":
                     Shortcuts()
                 case "Extensions":

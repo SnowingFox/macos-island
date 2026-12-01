@@ -1,0 +1,21 @@
+{
+  "ok": true,
+  "identity": "user",
+  "data": {
+    "due": {
+      "is_all_day": true,
+      "timestamp": "1798675200000"
+    },
+    "guid": "00000000-0000-4000-8000-000000000003",
+    "members": [
+      {
+        "id": "ou_sample",
+        "role": "assignee",
+        "type": "user"
+      }
+    ],
+    "status": "todo",
+    "summary": "Sample task 3",
+    "url": "https://applink.larkoffice.com/client/todo/detail?guid=00000000-0000-4000-8000-000000000003"
+  }
+}

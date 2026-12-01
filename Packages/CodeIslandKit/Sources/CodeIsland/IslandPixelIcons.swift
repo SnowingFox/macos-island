@@ -101,11 +101,17 @@ enum IslandPixelIcons {
 
 /// A pixel bitmap as one path of whole cells, scaled to the frame.
 /// `only`: just the cells drawn with that character (multi-colour icons).
-struct PixelIconShape: Shape {
-    let rows: [String]
-    var only: Character? = nil
+/// island: public so host tabs can draw their own pixel icons the same way.
+public struct PixelIconShape: Shape {
+    public let rows: [String]
+    public var only: Character? = nil
 
-    func path(in rect: CGRect) -> Path {
+    public init(rows: [String], only: Character? = nil) {
+        self.rows = rows
+        self.only = only
+    }
+
+    public func path(in rect: CGRect) -> Path {
         let unit = PixelIconPathCache.unitPath(rows, only: only)
         let cols = CGFloat(rows.map(\.count).max() ?? 1)
         let count = CGFloat(max(rows.count, 1))

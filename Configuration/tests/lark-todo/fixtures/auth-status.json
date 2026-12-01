@@ -1,0 +1,20 @@
+{
+  "appId": "cli_sample",
+  "brand": "feishu",
+  "defaultAs": "auto",
+  "identities": {
+    "bot": {
+      "status": "ready",
+      "available": true,
+      "message": "Bot identity: ready"
+    },
+    "user": {
+      "status": "ready",
+      "available": true,
+      "message": "User identity: ready",
+      "openId": "ou_sample",
+      "userName": "Sample User",
+      "tokenStatus": "valid"
+    }
+  }
+}
