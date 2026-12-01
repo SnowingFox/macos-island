@@ -12,9 +12,29 @@ final class L10n: ObservableObject {
         self.language = UserDefaults.standard.string(forKey: SettingsKey.appLanguage) ?? "system"
     }
 
+    /// island: the system language, resolved once and again only when the
+    /// locale changes. `Locale.preferredLanguages` reads AppleLanguages from
+    /// preferences, and every localized string asked for it: ~900 reads a
+    /// second while the session list scrolled.
+    private static var cachedSystemLanguage: String?
+    private static let localeObserver: NSObjectProtocol = NotificationCenter.default.addObserver(
+        forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: nil
+    ) { _ in cachedSystemLanguageLock.withLock { cachedSystemLanguage = nil } }
+    private static let cachedSystemLanguageLock = NSLock()
+
+    private static var systemPreferredLanguage: String {
+        _ = localeObserver
+        return cachedSystemLanguageLock.withLock {
+            if let cachedSystemLanguage { return cachedSystemLanguage }
+            let value = Locale.preferredLanguages.first ?? "en"
+            cachedSystemLanguage = value
+            return value
+        }
+    }
+
     var effectiveLanguage: String {
         if language == "system" {
-            let preferred = Locale.preferredLanguages.first ?? "en"
+            let preferred = Self.systemPreferredLanguage
             if preferred.hasPrefix("zh-Hant") || preferred.hasPrefix("zh-TW")
                 || preferred.hasPrefix("zh-HK") || preferred.hasPrefix("zh-MO") { return "zh-Hant" }
             if preferred.hasPrefix("zh") { return "zh" }

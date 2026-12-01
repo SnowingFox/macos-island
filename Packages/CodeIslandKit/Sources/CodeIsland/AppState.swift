@@ -688,7 +688,7 @@ final class AppState {
         var cachedRunningBundleIds: Set<String>?
         func runningBundleIds() -> Set<String> {
             if let cachedRunningBundleIds { return cachedRunningBundleIds }
-            let ids = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+            let ids = RunningApps.bundleIds // island: cached (RunningApps)
             cachedRunningBundleIds = ids
             return ids
         }
@@ -3674,7 +3674,7 @@ final class AppState {
                 // the PID was likely reattached incorrectly. If the native app IS running, allow merge.
                 if existing.isNativeAppMode,
                    let bid = existing.termBundleId,
-                   !NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == bid }) {
+                   !RunningApps.isRunning(bid) { // island: cached (RunningApps)
                     return false
                 }
                 // If we have PIDs for both and the existing one is still alive, they must match.

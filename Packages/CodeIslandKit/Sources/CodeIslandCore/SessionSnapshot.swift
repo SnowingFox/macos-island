@@ -323,116 +323,118 @@ public struct SessionSnapshot: Sendable {
         }
     }
 
+    private static let sourceAliases: [String: String] = [
+        "factory": "droid",
+        "ag": "antigravity",
+        "anti-gravity": "antigravity",
+        "anti gravity": "antigravity",
+        // Google Antigravity (Gemini-based IDE/CLI). A SEPARATE product from
+        // the "antigravity" Claude-Code fork above — it reads
+        // ~/.gemini/config/hooks.json, not .antigravity/settings.json. Keep
+        // the "ag"/"anti-gravity" aliases pointed at the fork; only these
+        // explicit google-prefixed / -ide variants resolve here (#215).
+        "googleantigravity": "google-antigravity",
+        "google antigravity": "google-antigravity",
+        "google-anti-gravity": "google-antigravity",
+        "antigravity-ide": "google-antigravity",
+        "antigravity-cli": "google-antigravity",
+        "agy": "google-antigravity",
+        "work-buddy": "workbuddy",
+        "work body": "workbuddy",
+        "work-body": "workbuddy",
+        "workbody": "workbuddy",
+        "hermes-agent": "hermes",
+        "hermes-agents": "hermes",
+        "hermes agent": "hermes",
+        "hermes agents": "hermes",
+        "grok-cli": "grok",
+        "grokcli": "grok",
+        "grok-build": "grok",
+        "grok build": "grok",
+        // OpenClaw (openclaw.ai) — personal-assistant Gateway daemon,
+        // formerly branded Clawdbot. Keep the old name as an alias so
+        // events from a not-yet-renamed install land on the same source.
+        "open-claw": "openclaw",
+        "open claw": "openclaw",
+        "clawdbot": "openclaw",
+        "qwen-code": "qwen",
+        "qwencode": "qwen",
+        "cursor-agent": "cursor-cli",
+        "cursoragent": "cursor-cli",
+        "cursorcli": "cursor-cli",
+        "qodercli": "qoder-cli",
+        // Qoder 国行 (China build): a separate `qoderclicn` binary rooted at
+        // ~/.qoder-cn, but the same Claude-format hook contract as the
+        // international CLI — so it shares the qoder-cli source (#289).
+        "qoderclicn": "qoder-cli",
+        "qodercli-cn": "qoder-cli",
+        "qoder-cn": "qoder-cli",
+        // AiWork (formerly DTCoder) — the pre-rename spelling and the
+        // no-separator CLI variants normalise onto the `aiwork*` keys.
+        "dtcoder": "aiwork",
+        "dtcoder-cli": "aiwork-cli",
+        "dtcodercli": "aiwork-cli",
+        "aiworkcli": "aiwork-cli",
+        "qodercn": "qoder-cli",
+        // QoderWork — Qoder's standalone desktop assistant app (not the
+        // IDE); own hooks file at ~/.qoderwork/settings.json (#249).
+        "qoder-work": "qoderwork",
+        "qoder work": "qoderwork",
+        "kimi-cli": "kimi",
+        "kimicli": "kimi",
+        "kimi-code": "kimi",
+        "kimicode": "kimi",
+        "kimi_code": "kimi",
+        "kimi-code-cli": "kimi",
+        "kimicodecli": "kimi",
+        "kimi_code_cli": "kimi",
+        "kiro-cli": "kiro",
+        "kirocli": "kiro",
+        "codebuddycn": "codybuddycn",
+        "codybuddy-cn": "codybuddycn",
+        "step-fun": "stepfun",
+        "step fun": "stepfun",
+        "trae-cn": "traecn",
+        "trae_cn": "traecn",
+        "trae cn": "traecn",
+        "traecli": "traecli",
+        "omp": "pi",
+        "oh-my-pi": "pi",
+        "oh my pi": "pi",
+        "z-code": "zcode",
+        "z code": "zcode",
+        // MiniMax Code CLI — the executable is `mcode` (npm @minimax-ai/code)
+        // and the Node runtime renames the process title to `minimax-code`,
+        // so both spellings (and the product name) normalize onto `minimax`.
+        "mcode": "minimax",
+        "minimax-code": "minimax",
+        "minimaxcode": "minimax",
+        "minimax-cli": "minimax",
+        "minimaxcli": "minimax",
+        "minimax-code-cli": "minimax",
+        // MiMo Code (`mimo` CLI, npm @mimo-ai/cli) and the Xiaomi MiMo
+        // desktop app share one source: the app's engine is MiMo Code.
+        // No prefix rule — "mimo…" is too short a stem to claim.
+        "mimocode": "mimo",
+        "mimo-code": "mimo",
+        "mimo_code": "mimo",
+        "mimo code": "mimo",
+        "mimo-cli": "mimo",
+        "mimocli": "mimo",
+        "mimo-desktop": "mimo",
+        "mimodesktop": "mimo",
+        "xiaomi-mimo": "mimo",
+        "xiaomimimo": "mimo",
+        "xiaomi mimo": "mimo",
+        "xiaomi-mimo-ai": "mimo",
+    ]
+
     public static func normalizedSupportedSource(_ source: String?) -> String? {
         guard let source else { return nil }
         let normalized = source.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !normalized.isEmpty else { return nil }
 
-        let aliases: [String: String] = [
-            "factory": "droid",
-            "ag": "antigravity",
-            "anti-gravity": "antigravity",
-            "anti gravity": "antigravity",
-            // Google Antigravity (Gemini-based IDE/CLI). A SEPARATE product from
-            // the "antigravity" Claude-Code fork above — it reads
-            // ~/.gemini/config/hooks.json, not .antigravity/settings.json. Keep
-            // the "ag"/"anti-gravity" aliases pointed at the fork; only these
-            // explicit google-prefixed / -ide variants resolve here (#215).
-            "googleantigravity": "google-antigravity",
-            "google antigravity": "google-antigravity",
-            "google-anti-gravity": "google-antigravity",
-            "antigravity-ide": "google-antigravity",
-            "antigravity-cli": "google-antigravity",
-            "agy": "google-antigravity",
-            "work-buddy": "workbuddy",
-            "work body": "workbuddy",
-            "work-body": "workbuddy",
-            "workbody": "workbuddy",
-            "hermes-agent": "hermes",
-            "hermes-agents": "hermes",
-            "hermes agent": "hermes",
-            "hermes agents": "hermes",
-            "grok-cli": "grok",
-            "grokcli": "grok",
-            "grok-build": "grok",
-            "grok build": "grok",
-            // OpenClaw (openclaw.ai) — personal-assistant Gateway daemon,
-            // formerly branded Clawdbot. Keep the old name as an alias so
-            // events from a not-yet-renamed install land on the same source.
-            "open-claw": "openclaw",
-            "open claw": "openclaw",
-            "clawdbot": "openclaw",
-            "qwen-code": "qwen",
-            "qwencode": "qwen",
-            "cursor-agent": "cursor-cli",
-            "cursoragent": "cursor-cli",
-            "cursorcli": "cursor-cli",
-            "qodercli": "qoder-cli",
-            // Qoder 国行 (China build): a separate `qoderclicn` binary rooted at
-            // ~/.qoder-cn, but the same Claude-format hook contract as the
-            // international CLI — so it shares the qoder-cli source (#289).
-            "qoderclicn": "qoder-cli",
-            "qodercli-cn": "qoder-cli",
-            "qoder-cn": "qoder-cli",
-            // AiWork (formerly DTCoder) — the pre-rename spelling and the
-            // no-separator CLI variants normalise onto the `aiwork*` keys.
-            "dtcoder": "aiwork",
-            "dtcoder-cli": "aiwork-cli",
-            "dtcodercli": "aiwork-cli",
-            "aiworkcli": "aiwork-cli",
-            "qodercn": "qoder-cli",
-            // QoderWork — Qoder's standalone desktop assistant app (not the
-            // IDE); own hooks file at ~/.qoderwork/settings.json (#249).
-            "qoder-work": "qoderwork",
-            "qoder work": "qoderwork",
-            "kimi-cli": "kimi",
-            "kimicli": "kimi",
-            "kimi-code": "kimi",
-            "kimicode": "kimi",
-            "kimi_code": "kimi",
-            "kimi-code-cli": "kimi",
-            "kimicodecli": "kimi",
-            "kimi_code_cli": "kimi",
-            "kiro-cli": "kiro",
-            "kirocli": "kiro",
-            "codebuddycn": "codybuddycn",
-            "codybuddy-cn": "codybuddycn",
-            "step-fun": "stepfun",
-            "step fun": "stepfun",
-            "trae-cn": "traecn",
-            "trae_cn": "traecn",
-            "trae cn": "traecn",
-            "traecli": "traecli",
-            "omp": "pi",
-            "oh-my-pi": "pi",
-            "oh my pi": "pi",
-            "z-code": "zcode",
-            "z code": "zcode",
-            // MiniMax Code CLI — the executable is `mcode` (npm @minimax-ai/code)
-            // and the Node runtime renames the process title to `minimax-code`,
-            // so both spellings (and the product name) normalize onto `minimax`.
-            "mcode": "minimax",
-            "minimax-code": "minimax",
-            "minimaxcode": "minimax",
-            "minimax-cli": "minimax",
-            "minimaxcli": "minimax",
-            "minimax-code-cli": "minimax",
-            // MiMo Code (`mimo` CLI, npm @mimo-ai/cli) and the Xiaomi MiMo
-            // desktop app share one source: the app's engine is MiMo Code.
-            // No prefix rule — "mimo…" is too short a stem to claim.
-            "mimocode": "mimo",
-            "mimo-code": "mimo",
-            "mimo_code": "mimo",
-            "mimo code": "mimo",
-            "mimo-cli": "mimo",
-            "mimocli": "mimo",
-            "mimo-desktop": "mimo",
-            "mimodesktop": "mimo",
-            "xiaomi-mimo": "mimo",
-            "xiaomimimo": "mimo",
-            "xiaomi mimo": "mimo",
-            "xiaomi-mimo-ai": "mimo",
-        ]
+        let aliases = Self.sourceAliases // island: built once, not per call
         let canonical = aliases[normalized] ?? normalized
         let dynamicSupportedSources = supportedSources.union(loadCustomSources())
 
@@ -458,7 +460,20 @@ public struct SessionSnapshot: Sendable {
         return nil
     }
 
+    /// island: the custom CLI list, decoded once and again only when user
+    /// defaults change. Read per call it was ~170 lookups a second with the
+    /// panel open (every mascot and card header resolves its source).
+    private static let customCache = CustomCLICache()
+
     private static func loadCustomSources() -> Set<String> {
+        customCache.sources { decodeCustomSources() }
+    }
+
+    private static func loadCustomSourceNames() -> [String: String] {
+        customCache.names { decodeCustomSourceNames() }
+    }
+
+    private static func decodeCustomSources() -> Set<String> {
         guard let data = UserDefaults.standard.data(forKey: customCLIConfigsKey),
               let raw = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
             return []
@@ -470,7 +485,7 @@ public struct SessionSnapshot: Sendable {
         }.filter { !$0.isEmpty })
     }
 
-    private static func loadCustomSourceNames() -> [String: String] {
+    private static func decodeCustomSourceNames() -> [String: String] {
         guard let data = UserDefaults.standard.data(forKey: customCLIConfigsKey),
               let raw = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
             return [:]
@@ -2579,5 +2594,42 @@ private func handleSubagentEvent(
 
     default:
         return false  // Fall through to normal session handling
+    }
+}
+
+/// island: memo for the decoded custom CLI configs, dropped on any user
+/// defaults change.
+private final class CustomCLICache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cachedSources: Set<String>?
+    private var cachedNames: [String: String]?
+    private var observer: NSObjectProtocol?
+
+    init() {
+        observer = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.lock.lock()
+            self.cachedSources = nil
+            self.cachedNames = nil
+            self.lock.unlock()
+        }
+    }
+
+    func sources(_ load: () -> Set<String>) -> Set<String> {
+        lock.lock(); defer { lock.unlock() }
+        if let cachedSources { return cachedSources }
+        let value = load()
+        cachedSources = value
+        return value
+    }
+
+    func names(_ load: () -> [String: String]) -> [String: String] {
+        lock.lock(); defer { lock.unlock() }
+        if let cachedNames { return cachedNames }
+        let value = load()
+        cachedNames = value
+        return value
     }
 }
