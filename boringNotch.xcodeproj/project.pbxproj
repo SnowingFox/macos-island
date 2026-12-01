@@ -877,6 +877,7 @@
 				B1ECFA062C6FE58A002ACD87 /* Embed Frameworks */,
 				11F748412EC8051E00F841DB /* Embed XPC Services */,
 				C0DE15A00000000000000004 /* Embed CodeIsland Bridge */,
+				15A4D0C0FFEE000000000001 /* Inject Island Build Info */,
 			);
 			buildRules = (
 			);
@@ -1001,6 +1002,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/bash;
 			shellScript = "\"${SRCROOT}/Configuration/embed-codeisland-bridge.sh\"\n";
+		};
+		15A4D0C0FFEE000000000001 /* Inject Island Build Info */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Inject Island Build Info";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "\"${SRCROOT}/Configuration/inject-build-info.sh\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
