@@ -109,26 +109,39 @@ The notch intelligently shows what matters:
 - macOS 14 Sonoma or later
 - MacBook with notch (Apple Silicon or Intel)
 
-### Download
+### Install / Update
 
-<a href="https://github.com/TheBoredTeam/boring.notch/releases/latest/download/boringNotch.dmg" target="_self"><img width="200" src="https://github.com/user-attachments/assets/e3179be1-8416-4b8a-b417-743e1ecc67d6" alt="Download for macOS" /></a>
-
-1. Open the `.dmg` and drag **Island** to your `/Applications` folder
-2. Launch the app
-
-> [!IMPORTANT]
-> Since we don't have an Apple Developer account yet, macOS will show a security warning on first launch. This is expected.
->
-> **To bypass:**
-> ```bash
-> xattr -dr com.apple.quarantine /Applications/Island.app
-> ```
-
-### Homebrew
+Island installs from its git clone and updates itself from it, the way
+[Lark Mod Loader](https://github.com/bytedcore/lark-mod-loader) does. You need Xcode.
 
 ```bash
-brew install --cask TheBoredTeam/boring-notch/boring-notch --no-quarantine
+git clone https://github.com/SnowingFox/macos-island.git ~/dev/macos-island
+cd ~/dev/macos-island
+./island setup
 ```
+
+`setup` builds a Release Island, installs it to `~/Applications/Island.app`, turns on
+launch at login and opens it. Clone outside `~/Desktop`, `~/Documents` and
+`~/Downloads` (macOS privacy protection covers them).
+
+Island follows the branch it was set up on. It checks the remote 2 minutes after it
+starts, after your Mac wakes and every 15 minutes (change this in Settings → Updates);
+a check is one `git ls-remote`, and it fetches only when the branch moved. When new
+commits are there, the menu bar item shows **Update Island**, and Settings → Updates
+lists them. Updating fast-forwards the branch, rebuilds, swaps the app and relaunches;
+a failed build moves the branch back and leaves the installed app alone. Updates
+refuse while tracked files have local changes.
+
+| | |
+| --- | --- |
+| `./island update` | Fast-forward, rebuild, swap the app, relaunch (`--force` rebuilds even when up to date) |
+| `./island check` | Show the commits waiting on the remote, grouped by scope |
+| `./island doctor` | Check the clone, Xcode, the installed app, login item and hook socket, with a fix for each failure |
+| `./island autostart on\|off` | Launch at login |
+| `./island uninstall` | Remove the app and its login item (agent hooks are left; it prints how to remove them) |
+
+The previous build is kept as `~/Applications/.Island.prev.app`. Logs are in
+`~/Library/Logs/Island/`, update state in `~/Library/Application Support/Island/update.json`.
 
 ---
 

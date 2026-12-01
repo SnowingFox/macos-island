@@ -11,6 +11,10 @@
 
 ## 1. Clone & Setup
 
+> To install and keep Island updated from your clone, use `./island setup` and
+> `./island update` (see README → Install / Update). The steps below are for
+> working on Island in Xcode.
+
 ```bash
 git clone https://github.com/TheBoredTeam/boring.notch.git
 cd boring.notch

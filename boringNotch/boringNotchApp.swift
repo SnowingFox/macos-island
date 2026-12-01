@@ -38,7 +38,7 @@ struct DynamicNotchApp: App {
                 SettingsWindowController.shared.showWindow()
             }
             .keyboardShortcut(KeyEquivalent(","), modifiers: .command)
-            CheckForUpdatesView(updater: updaterController.updater)
+            IslandUpdateMenuItem()
             Divider()
             Button("Restart island") {
                 ApplicationRelauncher.restart()
@@ -548,6 +548,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             // thread until the Bluetooth permission prompt is answered.
             // island: Island's music / todo / today tabs, before the panel exists.
             IslandHostTabs.install()
+            // island: git-based updates (./island update) and launch-at-login requests.
+            IslandUpdater.shared.start()
             CodeIslandHost.start()
             DispatchQueue.main.async {
                 BluetoothManager.shared.startMonitoring()
