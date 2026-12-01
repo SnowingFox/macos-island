@@ -40,9 +40,10 @@ enum NotchHoverEvent {
 }
 
 enum NotchHoverInteraction {
-    static let prehoverAnimationDuration: TimeInterval = 0.21
-    static let expandDelay: TimeInterval = 0.5
-    static let collapseDelay: TimeInterval = 0.5
+    // island: shorter lead-in and tail than upstream (0.21 / 0.5 / 0.5).
+    static let prehoverAnimationDuration: TimeInterval = 0.12
+    static let expandDelay: TimeInterval = 0.2
+    static let collapseDelay: TimeInterval = 0.2
     static let prehoverWidthDelta: CGFloat = 7
     static let prehoverScale: CGFloat = 1.004
 
@@ -152,6 +153,7 @@ struct NotchPanelView: View {
     @State private var quotaChipWidth: CGFloat = 0
     /// Measured width of the collapsed right wing (0 until first laid out).
     @State private var rightWingWidth: CGFloat = 0
+    @AppStorage(SettingsKey.sessionGroupingMode) private var groupingMode = SettingsDefaults.sessionGroupingMode
 
     // island: host tabs (music, todo) keep the bar up and expandable without sessions.
     @ObservedObject private var hostState = CodeIslandHost.state
@@ -416,19 +418,28 @@ struct NotchPanelView: View {
                             .frame(width: expandedContentWidth) // island: see expandedContentWidth
                             .transition(.blurFade.combined(with: .move(edge: .top)))
                     case .sessionList where hostState.hasHostTabs && hostState.selectedHostTab != nil:
-                        // island: a host tab (music, todo, …) instead of the agents.
+                        // island: a host tab (music, todo, …) instead of the agents;
+                        // its switcher is in the header (CompactLeftWing).
                         VStack(spacing: 0) {
-                            IslandHostTabStrip(state: hostState)
                             if let tab = hostState.selectedHostTab {
                                 IslandHostTabContent(tab: tab)
                             }
                         }
-                        .transition(.blurFade.combined(with: .move(edge: .top)))
+                        .id(hostState.selectedTabId)
+                        .transition(IslandTabSwitchTransition.transition(for: hostState))
                     case .sessionList:
                         VStack(spacing: 0) {
-                            // island: tab strip above the agents when the host adds tabs.
-                            if hostState.hasHostTabs {
-                                IslandHostTabStrip(state: hostState)
+                            // island: with host tabs the header holds the tab
+                            // switcher, and the agents' grouping control sits
+                            // here, below it.
+                            if hostState.hasHostTabs && appState.sessions.count > 1 {
+                                HStack {
+                                    SessionGroupingTabs(mode: $groupingMode)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.top, 4)
+                                .padding(.bottom, 2)
                             }
                             // Only what is still removable as it was when the
                             // button was clicked: the count follows, and the
@@ -451,7 +462,8 @@ struct NotchPanelView: View {
                         }
                         .animation(reduceMotion ? nil : NotchAnimation.micro, value: appState.pendingIdleSessionRemoval != nil)
                         .frame(width: expandedContentWidth) // island: see expandedContentWidth
-                        .transition(.blurFade.combined(with: .move(edge: .top)))
+                        .id(IslandHostState.agentsTabId)
+                        .transition(IslandTabSwitchTransition.transition(for: hostState))
                     case .collapsed:
                         EmptyView()
                     }
@@ -610,6 +622,10 @@ struct NotchPanelView: View {
                 if oldSurface.isExpanded != newSurface.isExpanded {
                     FrameTicker.shared.hold(for: max(NotchAnimationMetrics.openResponse, NotchAnimationMetrics.closeResponse) + 0.1)
                 }
+                // island: no App Nap / timer coalescing while the panel is open.
+                if oldSurface.isExpanded != newSurface.isExpanded {
+                    CodeIslandHost.setPanelOpenActivity(newSurface.isExpanded)
+                }
                 // The surface can change from outside the hover flow (auto-expand
                 // cards, click-to-close, …) — keep the phase from going stale.
                 if newSurface == .collapsed && !isHovered {
@@ -688,7 +704,11 @@ private struct CompactLeftWing: View {
         HStack(spacing: 6) {
             if expanded {
                 AppLogoView(size: 36, showBackground: false)
-                if appState.sessions.count > 1 {
+                if CodeIslandHost.state.hasHostTabs {
+                    // island: the top-level tabs; the grouping control moves
+                    // below the header, shown with the agents only.
+                    IslandHostTabStrip(state: CodeIslandHost.state)
+                } else if appState.sessions.count > 1 {
                     SessionGroupingTabs(mode: $groupingMode)
                 }
             } else {

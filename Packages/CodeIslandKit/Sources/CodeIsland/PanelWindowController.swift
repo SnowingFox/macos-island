@@ -419,6 +419,7 @@ class PanelWindowController: NSObject, NSWindowDelegate {
         let contentView = NotchHostingView(rootView: rootView)
         contentView.sizingOptions = []
         contentView.translatesAutoresizingMaskIntoConstraints = true
+        CodeIslandHost.panelHostView = contentView // island: perf scroll hook
         return contentView
     }
 

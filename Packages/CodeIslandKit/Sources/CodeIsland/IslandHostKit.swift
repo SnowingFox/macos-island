@@ -15,6 +15,12 @@ public final class IslandHostState: ObservableObject {
     /// The host's collapsed-bar accessory has something to show. It only
     /// replaces the wings while no agent is working.
     @Published public var accessoryActive = false
+    /// Which way the last tab change went (1: to the right), for the content
+    /// slide. Set before `selectedTabId` changes.
+    var tabDirection: CGFloat = 1
+    /// True for the length of a tab change, so the content slides sideways
+    /// then and keeps the panel's own open transition otherwise.
+    var isSwitchingTabs = false
     /// True while the panel must not collapse on mouse-out or an outside click.
     public var shouldHoldOpen: () -> Bool = { false }
     /// Collapsed-bar accessory views, left and right of the notch.
@@ -38,44 +44,64 @@ extension CodeIslandHost {
     public static let state = IslandHostState()
 }
 
-// MARK: - Tab strip (expanded panel, below the header)
+// MARK: - Tab strip (expanded panel header)
 
-/// AGENTS | MUSIC | TODO … in the pixel font, styled like the header's
-/// session grouping tabs.
+/// AGENTS | MUSIC | TODO … in the expanded header, beside the logo, where
+/// CodeIsland's session grouping tabs sit without host tabs. Icons, with a
+/// highlight that slides to the selected tab; names in the tooltips.
 struct IslandHostTabStrip: View {
     @ObservedObject var state: IslandHostState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovered: String?
+    @Namespace private var selection
 
-    private struct Item: Identifiable { let id: String; let label: String; let help: String }
+    private struct Item: Identifiable { let id: String; let icon: String; let pixels: [String]?; let help: String }
 
     private var items: [Item] {
-        [Item(id: IslandHostState.agentsTabId, label: "AGENTS", help: "Agents")]
-            + CodeIslandHost.hostTabs.map { Item(id: $0.id, label: $0.title.uppercased(), help: $0.title) }
+        [Item(id: IslandHostState.agentsTabId, icon: "terminal",
+              pixels: IslandPixelIcons.agents, help: "Agents")]
+            + CodeIslandHost.hostTabs.map {
+                Item(id: $0.id, icon: $0.systemImage,
+                     pixels: $0.pixelIcon ?? IslandPixelIcons.byTabId[$0.id], help: $0.title)
+            }
     }
+
+    static let tabSpring = Animation.spring(response: 0.32, dampingFraction: 0.86)
 
     var body: some View {
         let layout = SessionGroupingTabsLayout.self
-        HStack(spacing: layout.spacing) {
-            ForEach(items) { item in
+        HStack(spacing: 2) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 let selected = state.selectedTabId == item.id
                 Button {
                     guard !selected else { return }
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) {
+                    let from = items.firstIndex { $0.id == state.selectedTabId } ?? 0
+                    state.tabDirection = index >= from ? 1 : -1
+                    state.isSwitchingTabs = true
+                    withAnimation(reduceMotion ? nil : Self.tabSpring) {
                         state.selectedTabId = item.id
                     }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                        state.isSwitchingTabs = false
+                    }
                 } label: {
-                    PixelText(
-                        text: item.label,
+                    IslandTabIcon(
+                        pixelRows: item.pixels,
+                        systemImage: item.icon,
                         color: selected ? IslandStyle.accent
-                            : (hovered == item.id ? .white.opacity(0.9) : IslandStyle.inactive),
-                        pixelSize: layout.pixelSize
+                            : .white.opacity(hovered == item.id ? 0.7 : 0.45)
                     )
-                    .padding(.horizontal, layout.horizontalPadding + 2)
-                    .frame(height: layout.stripHeight)
-                    .background(Rectangle().fill(selected ? .white.opacity(0.1) : .clear))
-                    .frame(height: layout.hitHeight)
-                    .contentShape(Rectangle())
+                        .frame(width: 26, height: layout.stripHeight + 3)
+                        .background {
+                            if selected {
+                                // Square, like the pixel strips around it.
+                                Rectangle()
+                                    .fill(.white.opacity(0.12))
+                                    .matchedGeometryEffect(id: "selected", in: selection)
+                            }
+                        }
+                        .frame(height: layout.hitHeight)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .onHover { hovered = $0 ? item.id : (hovered == item.id ? nil : hovered) }
@@ -84,13 +110,26 @@ struct IslandHostTabStrip: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        // The grouping tabs' framed strip.
-        .background(Rectangle().fill(.white.opacity(0.05)).frame(height: layout.stripHeight))
-        .overlay(Rectangle().stroke(.white.opacity(0.1), lineWidth: 1).frame(height: layout.stripHeight))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.top, 6)
-        .padding(.bottom, 2)
+        .background(Rectangle().fill(.white.opacity(0.05)).frame(height: layout.stripHeight + 3))
+        .overlay(Rectangle().stroke(.white.opacity(0.1), lineWidth: 1).frame(height: layout.stripHeight + 3))
+    }
+}
+
+/// Slides a tab's content in from the side it was picked on, cross-fading.
+struct IslandTabSwitchTransition {
+    /// The tab slide during a tab change, CodeIsland's own transition otherwise.
+    @MainActor
+    static func transition(for state: IslandHostState) -> AnyTransition {
+        state.isSwitchingTabs
+            ? transition(direction: state.tabDirection)
+            : .blurFade.combined(with: .move(edge: .top))
+    }
+
+    static func transition(direction: CGFloat) -> AnyTransition {
+        .asymmetric(
+            insertion: .offset(x: 14 * direction).combined(with: .opacity),
+            removal: .offset(x: -14 * direction).combined(with: .opacity)
+        )
     }
 }
 

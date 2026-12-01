@@ -117,6 +117,11 @@ final class FrameTicker {
         heldUntil = max(heldUntil, Date.timeIntervalSinceReferenceDate + duration)
     }
 
+    /// Ends a hold early (a live scroll that has ended).
+    func releaseHold() {
+        heldUntil = 0
+    }
+
     /// Seconds left on the current hold; 0 when none.
     var holdRemaining: TimeInterval {
         max(0, heldUntil - Date.timeIntervalSinceReferenceDate)

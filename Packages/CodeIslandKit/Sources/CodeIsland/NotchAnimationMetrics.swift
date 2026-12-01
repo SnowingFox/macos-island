@@ -21,7 +21,9 @@ enum NotchAnimationSpeed {
 enum NotchAnimationMetrics {
     /// Unscaled spring responses at 1.0x speed.
     static let baseOpenResponse: TimeInterval = 0.42
-    static let baseCloseResponse: TimeInterval = 0.38
+    // island: a quicker close (upstream 0.38); NotchAnimation.close stays
+    // critically damped, so the bottom edge never overshoots past the notch.
+    static let baseCloseResponse: TimeInterval = 0.3
 
     static var openResponse: TimeInterval {
         NotchAnimationSpeed.response(base: baseOpenResponse, speed: storedSpeed)
