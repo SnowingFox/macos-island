@@ -145,6 +145,11 @@ build() {
     return 1
   fi
   [ -d "$BUILT_APP" ] || { warn "build succeeded but $BUILT_APP is missing"; return 1; }
+  local built; built=$("$PLISTBUDDY" -c 'Print :IslandCommit' "$BUILT_APP/Contents/Info.plist" 2>/dev/null || true)
+  if [ "$built" != "$(git_ rev-parse HEAD)" ]; then
+    warn "the built app's IslandCommit (${built:-missing}) isn't HEAD; the build info phase didn't run last"
+    return 1
+  fi
 }
 
 # The running Island launched from $APP, by pid (other Island builds are left alone).
@@ -243,6 +248,8 @@ cmd_check() {
   say "Branch: $branch   HEAD: $(git_ rev-parse --short HEAD)   $ref: $(git_ rev-parse --short "$target")"
   if [ -n "$installed" ]; then
     say "Installed: ${installed:0:9}$( [ "$installed" = "$head" ] && echo ' (matches HEAD)' || echo ' (differs from HEAD)')"
+  elif [ -d "$APP" ]; then
+    say "Installed: $APP has no build info (built before ./island existed); ./island update --force"
   else
     say "Installed: none at $APP"
   fi
