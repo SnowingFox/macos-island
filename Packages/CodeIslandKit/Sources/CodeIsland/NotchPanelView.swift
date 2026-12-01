@@ -4553,8 +4553,12 @@ private struct SessionCard: View {
                 ForEach(visibleMessages) { msg in
                     // Extracted to separate view so SwiftUI skips re-rendering
                     // when only the parent's hover state changes (#52 perf).
+                    // island: a line-capped row gets only the head of the
+                    // message (ListMessagePreview); full text only where it
+                    // is shown whole.
+                    let showsWhole = msg.id == fullReplyId || olderReplyLimit == nil
                     ChatMessageRow(
-                        text: msg.text,
+                        text: showsWhole ? msg.text : ListMessagePreview.text(for: msg, lineLimit: olderReplyLimit ?? 1),
                         isUser: msg.isUser,
                         fontSize: fontSize,
                         aiLineLimit: olderReplyLimit,
@@ -5969,6 +5973,37 @@ private struct ChatMessageRow: View, Equatable {
                 .fixedSize(horizontal: false, vertical: pinsHeight && !isCompletionReply)
             }
         }
+    }
+}
+
+/// island: the head of a message, for a row capped at a few lines. The row
+/// strips directives, flattens Markdown and lays the text out on every
+/// render; doing that over a multi-kilobyte reply to show one or two lines
+/// cost a card scrolling into view several milliseconds. The cut is at a line
+/// break well past anything the cap can show, so the row reads the same.
+/// Cached per message (a message's text never changes).
+@MainActor
+enum ListMessagePreview {
+    private static var cache: [UUID: (limit: Int, text: String)] = [:]
+
+    static func text(for message: ChatMessage, lineLimit: Int) -> String {
+        if let hit = cache[message.id], hit.limit == lineLimit { return hit.text }
+        let budget = 600 * max(1, lineLimit) + 600
+        let head = head(of: message.text, budget: budget)
+        if cache.count > 1024 { cache.removeAll(keepingCapacity: true) }
+        cache[message.id] = (lineLimit, head)
+        return head
+    }
+
+    /// Whole lines up to `budget` UTF-8 bytes (or a cut line past it).
+    static func head(of text: String, budget: Int) -> String {
+        guard text.utf8.count > budget else { return text }
+        let utf8 = text.utf8
+        let limit = utf8.index(utf8.startIndex, offsetBy: budget)
+        if let lastBreak = utf8[..<limit].lastIndex(of: UInt8(ascii: "\n")), lastBreak > utf8.startIndex {
+            return String(text[..<lastBreak])
+        }
+        return String(decoding: utf8[..<limit], as: UTF8.self)
     }
 }
 
