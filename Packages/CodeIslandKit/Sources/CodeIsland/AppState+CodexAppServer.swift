@@ -55,7 +55,7 @@ extension AppState {
         codexAppServerObservers = observers
 
         // Catch up with whatever state we booted into.
-        if NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == AppState.codexAppBundleId }) {
+        if RunningApps.isRunning(AppState.codexAppBundleId) { // island: cached
             startCodexAppServerClientIfPossible()
         }
     }
@@ -115,9 +115,7 @@ extension AppState {
 
     private func handleCodexAppServerExit() {
         codexAppServerClient = nil
-        let hostRunning = NSWorkspace.shared.runningApplications.contains {
-            $0.bundleIdentifier == AppState.codexAppBundleId
-        }
+        let hostRunning = RunningApps.isRunning(AppState.codexAppBundleId) // island: cached
         switch Self.codexAppServerExitStrategy(
             hostRunning: hostRunning,
             watcherActive: codexAppServerObservers != nil
@@ -167,9 +165,7 @@ extension AppState {
                     self.codexAppServerReconnectTask = nil
                     return
                 }
-                guard NSWorkspace.shared.runningApplications.contains(where: {
-                    $0.bundleIdentifier == AppState.codexAppBundleId
-                }) else {
+                guard RunningApps.isRunning(AppState.codexAppBundleId) else { // island: cached
                     self.codexAppServerReconnectTask = nil
                     self.removeCodexAppServerSessions()
                     return
