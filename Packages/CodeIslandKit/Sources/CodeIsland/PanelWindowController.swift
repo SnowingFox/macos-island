@@ -389,6 +389,8 @@ class PanelWindowController: NSObject, NSWindowDelegate {
                 case .approvalCard, .questionCard: return
                 default: break
                 }
+                // island: a host tab is mid-edit (todo field focused).
+                if CodeIslandHost.state.shouldHoldOpen() { return }
                 // Don't collapse if click is within the panel frame (event leaked on external display)
                 if let panelFrame = self.panel?.frame {
                     let clickLocation = NSEvent.mouseLocation

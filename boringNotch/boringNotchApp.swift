@@ -291,6 +291,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // island: `--render-host-tabs <dir>` renders the host tabs to PNGs and exits.
+        IslandHostTabsRender.runIfRequested()
 
         NotificationCenter.default.addObserver(
             self,
@@ -538,6 +540,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             // CodeIsland's PanelWindowController owns the notch window now.
             // Started before Bluetooth: IOBluetooth's first call blocks the main
             // thread until the Bluetooth permission prompt is answered.
+            // island: Island's music / todo / today tabs, before the panel exists.
+            IslandHostTabs.install()
             CodeIslandHost.start()
             DispatchQueue.main.async {
                 BluetoothManager.shared.startMonitoring()

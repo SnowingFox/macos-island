@@ -153,7 +153,15 @@ struct NotchPanelView: View {
     /// Measured width of the collapsed right wing (0 until first laid out).
     @State private var rightWingWidth: CGFloat = 0
 
-    private var isActive: Bool { !appState.sessions.isEmpty }
+    // island: host tabs (music, todo) keep the bar up and expandable without sessions.
+    @ObservedObject private var hostState = CodeIslandHost.state
+    private var isActive: Bool { !appState.sessions.isEmpty || hostState.hasHostTabs }
+    /// island: the host's now-playing accessory replaces the collapsed wings
+    /// while no agent is working.
+    private var showsHostAccessory: Bool {
+        hostState.accessoryActive && hostState.accessoryLeading != nil
+            && appState.activeSessionCount == 0 && !shouldShowExpanded
+    }
     /// First launch / no-session state should still render a visible marker so the app
     /// doesn't disappear completely behind the physical notch.
     private var showIdleIndicator: Bool {
@@ -258,7 +266,12 @@ struct NotchPanelView: View {
                 if showBar {
                     // Active: compact bar — wider version when expanded
                     HStack(spacing: 0) {
-                        CompactLeftWing(appState: appState, expanded: shouldShowExpanded, mascotSize: mascotSize, hasNotch: hasNotch, showToolStatus: showToolStatus)
+                        if showsHostAccessory, let leading = hostState.accessoryLeading {
+                            // island: now playing in place of the mascot wing.
+                            IslandHostAccessoryWing(content: leading, leading: true)
+                        } else {
+                            CompactLeftWing(appState: appState, expanded: shouldShowExpanded, mascotSize: mascotSize, hasNotch: hasNotch, showToolStatus: showToolStatus)
+                        }
                         if hasNotch && !shouldShowExpanded {
                             Spacer(minLength: effectiveNotchW)
                         } else if !shouldShowExpanded && showToolStatus {
@@ -267,7 +280,11 @@ struct NotchPanelView: View {
                         } else {
                             Spacer(minLength: 0)
                         }
-                        CompactRightWing(appState: appState, expanded: shouldShowExpanded, hasNotch: hasNotch)
+                        if showsHostAccessory, let trailing = hostState.accessoryTrailing {
+                            IslandHostAccessoryWing(content: trailing, leading: false)
+                        } else {
+                            CompactRightWing(appState: appState, expanded: shouldShowExpanded, hasNotch: hasNotch)
+                        }
                     }
                     .frame(height: notchHeight)
                     // Recap on hover while collapsed — shows whenever hover
@@ -389,8 +406,21 @@ struct NotchPanelView: View {
                     case .completionCard:
                         SessionListView(appState: appState, onlySessionId: appState.justCompletedSessionId)
                             .transition(.blurFade.combined(with: .move(edge: .top)))
+                    case .sessionList where hostState.hasHostTabs && hostState.selectedHostTab != nil:
+                        // island: a host tab (music, todo, …) instead of the agents.
+                        VStack(spacing: 0) {
+                            IslandHostTabStrip(state: hostState)
+                            if let tab = hostState.selectedHostTab {
+                                IslandHostTabContent(tab: tab)
+                            }
+                        }
+                        .transition(.blurFade.combined(with: .move(edge: .top)))
                     case .sessionList:
                         VStack(spacing: 0) {
+                            // island: tab strip above the agents when the host adds tabs.
+                            if hostState.hasHostTabs {
+                                IslandHostTabStrip(state: hostState)
+                            }
                             // Only what is still removable as it was when the
                             // button was clicked: the count follows, and the
                             // banner goes once nothing is left to remove.
@@ -555,6 +585,8 @@ struct NotchPanelView: View {
                     hoverTimer = Timer.scheduledTimer(withTimeInterval: NotchHoverInteraction.collapseDelay, repeats: false) { _ in
                         Task { @MainActor in
                             guard !isHovered else { return }
+                            // island: a host tab is mid-edit (todo field focused).
+                            guard !CodeIslandHost.state.shouldHoldOpen() else { return }
                             hoverPhase = NotchHoverInteraction.nextPhase(from: hoverPhase, event: .collapseDelayElapsed)
                             withAnimation(NotchAnimation.close) {
                                 appState.surface = .collapsed
@@ -5375,6 +5407,13 @@ struct PixelText: View {
         "U": [1,0,0,0,1, 1,0,0,0,1, 1,0,0,0,1, 1,0,0,0,1, 0,1,1,1,0, 0,0,0,0,0, 0,0,0,0,0],
         "W": [1,0,0,0,1, 1,0,0,0,1, 1,0,1,0,1, 1,0,1,0,1, 0,1,0,1,0, 0,0,0,0,0, 0,0,0,0,0],
         "X": [1,0,0,0,1, 0,1,0,1,0, 0,0,1,0,0, 0,1,0,1,0, 1,0,0,0,1, 0,0,0,0,0, 0,0,0,0,0],
+        // island: letters the host tabs need (MUSIC, …).
+        "J": [0,0,1,1,1, 0,0,0,1,0, 0,0,0,1,0, 1,0,0,1,0, 0,1,1,0,0, 0,0,0,0,0, 0,0,0,0,0],
+        "M": [1,0,0,0,1, 1,1,0,1,1, 1,0,1,0,1, 1,0,0,0,1, 1,0,0,0,1, 0,0,0,0,0, 0,0,0,0,0],
+        "Q": [0,1,1,1,0, 1,0,0,0,1, 1,0,1,0,1, 1,0,0,1,0, 0,1,1,0,1, 0,0,0,0,0, 0,0,0,0,0],
+        "V": [1,0,0,0,1, 1,0,0,0,1, 1,0,0,0,1, 0,1,0,1,0, 0,0,1,0,0, 0,0,0,0,0, 0,0,0,0,0],
+        "Y": [1,0,0,0,1, 0,1,0,1,0, 0,0,1,0,0, 0,0,1,0,0, 0,0,1,0,0, 0,0,0,0,0, 0,0,0,0,0],
+        "Z": [1,1,1,1,1, 0,0,0,1,0, 0,0,1,0,0, 0,1,0,0,0, 1,1,1,1,1, 0,0,0,0,0, 0,0,0,0,0],
         "/": [0,0,0,0,1, 0,0,0,1,0, 0,0,1,0,0, 0,1,0,0,0, 1,0,0,0,0, 0,0,0,0,0, 0,0,0,0,0],
         "-": [0,0,0,0,0, 0,0,0,0,0, 1,1,1,1,1, 0,0,0,0,0, 0,0,0,0,0, 0,0,0,0,0, 0,0,0,0,0],
         " ": [0,0,0,0,0, 0,0,0,0,0, 0,0,0,0,0, 0,0,0,0,0, 0,0,0,0,0, 0,0,0,0,0, 0,0,0,0,0],
