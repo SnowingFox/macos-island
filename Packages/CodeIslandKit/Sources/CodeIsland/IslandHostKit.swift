@@ -93,7 +93,7 @@ struct IslandHostTabStrip: View {
 
     var body: some View {
         let layout = SessionGroupingTabsLayout.self
-        HStack(spacing: 2) {
+        HStack(spacing: 1) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 let selected = state.selectedTabId == item.id
                 Button {
@@ -112,9 +112,10 @@ struct IslandHostTabStrip: View {
                         pixelRows: item.pixels,
                         systemImage: item.icon,
                         color: selected ? IslandStyle.accent
-                            : .white.opacity(hovered == item.id ? 0.7 : 0.45)
+                            : .white.opacity(hovered == item.id ? 0.7 : 0.45),
+                        selected: selected || hovered == item.id
                     )
-                        .frame(width: 26, height: layout.stripHeight + 3)
+                        .frame(width: 19, height: layout.stripHeight)
                         .background {
                             if selected {
                                 // Square, like the pixel strips around it.
@@ -133,8 +134,8 @@ struct IslandHostTabStrip: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .background(Rectangle().fill(.white.opacity(0.05)).frame(height: layout.stripHeight + 3))
-        .overlay(Rectangle().stroke(.white.opacity(0.1), lineWidth: 1).frame(height: layout.stripHeight + 3))
+        .background(Rectangle().fill(.white.opacity(0.05)).frame(height: layout.stripHeight))
+        .overlay(Rectangle().stroke(.white.opacity(0.1), lineWidth: 1).frame(height: layout.stripHeight))
     }
 }
 

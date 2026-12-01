@@ -18,20 +18,25 @@ enum IslandPixelIcons {
         "translate": translate,
     ]
 
-    /// A terminal window with a `>_` prompt.
+    /// Clawd, Claude Code's mascot (PixelCharacterView), standing still:
+    /// `O` body, `K` eyes. Drawn in colour; the other icons are one colour.
     static let agents = [
-        "XXXXXXXXXXX",
-        "XXXXXXXXXXX",
-        "X.........X",
-        "X.X.......X",
-        "X..X......X",
-        "X...X.....X",
-        "X..X......X",
-        "X.X..XXX..X",
-        "X.........X",
-        "X.........X",
-        "XXXXXXXXXXX",
+        "...........",
+        "...........",
+        ".OOOOOOOOO.",
+        ".OOOOOOOOO.",
+        "OOOKOOOKOOO",
+        "OOOKOOOKOOO",
+        ".OOOOOOOOO.",
+        ".OOOOOOOOO.",
+        "..O.O.O.O..",
+        "..O.O.O.O..",
+        "...........",
     ]
+
+    /// Clawd's colours (ClawdView).
+    static let clawdBody = Color(red: 0xDE / 255.0, green: 0x88 / 255.0, blue: 0x6D / 255.0)
+    static let clawdEyes = Color.black
 
     /// An eighth note.
     static let music = [
@@ -95,11 +100,13 @@ enum IslandPixelIcons {
 }
 
 /// A pixel bitmap as one path of whole cells, scaled to the frame.
+/// `only`: just the cells drawn with that character (multi-colour icons).
 struct PixelIconShape: Shape {
     let rows: [String]
+    var only: Character? = nil
 
     func path(in rect: CGRect) -> Path {
-        let unit = PixelIconPathCache.unitPath(rows)
+        let unit = PixelIconPathCache.unitPath(rows, only: only)
         let cols = CGFloat(rows.map(\.count).max() ?? 1)
         let count = CGFloat(max(rows.count, 1))
         let cell = min(rect.width / cols, rect.height / count)
@@ -113,19 +120,22 @@ struct PixelIconShape: Shape {
 
 enum PixelIconPathCache {
     private static let lock = NSLock()
-    nonisolated(unsafe) private static var paths: [[String]: Path] = [:]
+    nonisolated(unsafe) private static var paths: [String: Path] = [:]
 
-    /// The bitmap's filled cells as 1×1 rects, merged per row run.
-    static func unitPath(_ rows: [String]) -> Path {
+    /// The bitmap's filled cells (or only those drawn with `only`) as 1×1
+    /// rects, merged per row run.
+    static func unitPath(_ rows: [String], only: Character? = nil) -> Path {
         lock.lock()
         defer { lock.unlock() }
-        if let hit = paths[rows] { return hit }
+        let key = String(only ?? "*") + rows.joined(separator: "/")
+        if let hit = paths[key] { return hit }
         var path = Path()
         for (y, row) in rows.enumerated() {
             var runStart: Int?
             let chars = Array(row)
             for x in 0...chars.count {
                 let filled = x < chars.count && chars[x] != "." && chars[x] != " "
+                    && (only == nil || chars[x] == only)
                 if filled, runStart == nil { runStart = x }
                 if !filled, let start = runStart {
                     path.addRect(CGRect(x: CGFloat(start), y: CGFloat(y), width: CGFloat(x - start), height: 1))
@@ -133,7 +143,7 @@ enum PixelIconPathCache {
                 }
             }
         }
-        paths[rows] = path
+        paths[key] = path
         return path
     }
 }
@@ -143,16 +153,27 @@ struct IslandTabIcon: View {
     let pixelRows: [String]?
     let systemImage: String
     let color: Color
-    /// Points per cell. 1.5 is three device pixels at 2×, so cells land on
-    /// whole pixels and adjacent cells don't seam.
-    var cell: CGFloat = 1.5
+    /// Colour icons (Clawd) keep their colours, dimmed when not selected.
+    var selected = false
+    /// Points per cell: 1 is two device pixels at 2×, so cells land on whole
+    /// pixels and adjacent cells don't seam.
+    var cell: CGFloat = 1
 
     var body: some View {
         if let pixelRows {
             let side = cell * CGFloat(IslandPixelIcons.gridSize)
-            PixelIconShape(rows: pixelRows)
-                .fill(color)
-                .frame(width: side, height: side)
+            Group {
+                if pixelRows.contains(where: { $0.contains("O") }) {
+                    ZStack {
+                        PixelIconShape(rows: pixelRows, only: "O").fill(IslandPixelIcons.clawdBody)
+                        PixelIconShape(rows: pixelRows, only: "K").fill(IslandPixelIcons.clawdEyes)
+                    }
+                    .opacity(selected ? 1 : 0.55)
+                } else {
+                    PixelIconShape(rows: pixelRows).fill(color)
+                }
+            }
+            .frame(width: side, height: side)
         } else {
             Image(systemName: systemImage)
                 .font(.system(size: 11))
