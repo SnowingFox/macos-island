@@ -23,3 +23,5 @@ set_key IslandBranch "$BRANCH"
 set_key IslandCommit "$COMMIT"
 set_key IslandBuildDate "$DATE"
 echo "inject-build-info: $ROOT ${BRANCH:-detached}@${COMMIT:0:9}"
+# Declared as the phase's output so Xcode orders this after ProcessInfoPlistFile.
+mkdir -p "${DERIVED_FILE_DIR}" && touch "${DERIVED_FILE_DIR}/island-build-info.stamp"
