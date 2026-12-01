@@ -375,7 +375,19 @@ final class AppState {
     @ObservationIgnored
     private(set) lazy var discovery: SessionDiscoveryCoordinator = {
         let discovery = SessionDiscoveryCoordinator()
-        discovery.onDiscovered = { [weak self] in self?.integrateDiscovered($0) }
+        discovery.onDiscovered = { [weak self] found in
+            // island: a scan landing mid open / close would add a whole-list
+            // update to the spring's frames; integrate it once the panel has
+            // settled (the same hold the mascots use).
+            let wait = FrameTicker.shared.holdRemaining
+            if wait > 0 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                    self?.integrateDiscovered(found)
+                }
+            } else {
+                self?.integrateDiscovered(found)
+            }
+        }
         return discovery
     }()
     /// Cursor Agent Task transcripts on disk, for rebranding default-Claude

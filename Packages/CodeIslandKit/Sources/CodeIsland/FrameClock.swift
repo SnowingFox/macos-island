@@ -108,8 +108,23 @@ final class FrameTicker {
         }
     }
 
+    /// island: no beats until this time. The panel holds the mascots still
+    /// while its open / close spring runs, so a tick doesn't add a whole-list
+    /// update to every animation frame; they pick up where time says after.
+    private var heldUntil: TimeInterval = 0
+
+    func hold(for duration: TimeInterval) {
+        heldUntil = max(heldUntil, Date.timeIntervalSinceReferenceDate + duration)
+    }
+
+    /// Seconds left on the current hold; 0 when none.
+    var holdRemaining: TimeInterval {
+        max(0, heldUntil - Date.timeIntervalSinceReferenceDate)
+    }
+
     private func tick() {
         let now = Date.timeIntervalSinceReferenceDate
+        guard now >= heldUntil else { return }
         let tick = Int((now / Self.step).rounded())
         for beat in beats.values where beat.clocks > 0 && tick % beat.steps == 0 {
             beat.now = now
